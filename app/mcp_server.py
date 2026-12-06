@@ -1,4 +1,5 @@
-"""The MCP surface: one tool per verb. Logic lives in tools.py.
+"""The MCP surface: one tool per verb. Logic lives in tools.py, and for the destructive tools in
+confirm.py (how each is confirmed) and deletions.py (the delete, its log, undo).
 
 Tool descriptions are the agent's operating manual, so they carry the rules
 that matter at the moment of the call. The rules are also enforced in code;
@@ -7,14 +8,16 @@ the descriptions only explain them.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable
 from typing import Annotated, Any, Literal
 
-from mcp.server.mcpserver import AcceptedElicitation, Context, DeclinedElicitation, Elicit, MCPServer, Resolve
+from mcp.server.mcpserver import Context, Elicit, MCPServer, Resolve
 from mcp.server.mcpserver.exceptions import ToolError as McpToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import BaseModel, Field
 
-from . import config, tools
+from . import config, confirm, deletions, tools
+from .confirm import NoForm
 from .stack import StackError
 
 INSTRUCTIONS = config.personalise("""MediaHub: {owner}'s home media stack (Plex, Sonarr, Radarr, Prowlarr, qBittorrent, Bazarr).
@@ -89,12 +92,27 @@ async def library(type: Literal["movie", "tv"] | None = None) -> dict:
 
 
 @tool
+async def health(test_alert: bool = False) -> dict:
+    """The daily health check, read-only: the deep checks plus whether the stack is doing its job
+    (Prowlarr indexers working, stale requests, watch loop alive, monitored but missing, imported but
+    not in Plex, Plex counts, the last alert delivery, disk margin above the guard). Returns
+    {ok, failed, warnings, checks: [{ok, severity (error/warning), check, detail, untrusted?, fix?}]}.
+    `fix` is a safe nudge for fix(): {action: refresh_all|prowlarr_test} or {action: arr_search,
+    target_ids: [...]} (one fix(arr_search, id) call per id). Titles and error text are only in
+    `untrusted`. test_alert=true first sends one test note through the alert channel; leave it off
+    in scheduled runs. Containers, FlareSolverr and backups are checked on the host instead
+    (compose/scripts/health-host.ps1 or .sh)."""
+    return await _run(tools.health(test_alert))
+
+
+@tool
 async def fix(action: Literal["refresh_all", "prowlarr_test", "queue_refresh", "qbit_recheck",
-                              "qbit_resume"],
+                              "qbit_resume", "arr_search"],
               target_id: str | None = None) -> dict:
     """Non-destructive fixes. refresh_all and prowlarr_test need no target. queue_refresh,
     qbit_recheck and qbit_resume need a download target_id (q:...) from status or problems.
-    For remove+blocklist use remove_blocklist()."""
+    arr_search asks Sonarr/Radarr to search for a missing movie, season or episode (m:/s:/e:...,
+    from health() or problems()). For remove+blocklist use remove_blocklist()."""
     return await _run(tools.fix(action, target_id))
 
 
@@ -106,18 +124,27 @@ async def find(query: str, type: Literal["movie", "tv"] | None = None) -> dict:
 
 
 @tool
-async def request(type: Literal["movie", "tv"], tmdb_id: int, seasons: list[int] | None = None) -> dict:
+async def request(type: Literal["movie", "tv"], tmdb_id: int, seasons: list[int] | None = None,
+                  episodes: list[int] | None = None) -> dict:
     """Request a movie or TV seasons by TMDB id (from find). TV needs explicit seasons — ask
-    {owner} if they did not say. Adding seasons to a show already on the stack is fine. Refused if
-    the disk would drop below the guard or after 5 requests in an hour."""
-    return await _run(tools.request(type, tmdb_id, seasons))
+    {owner} if they did not say. Adding seasons to a show already on the stack is fine. To get only
+    some episodes (a mid-season "part 2", one missing episode) pass exactly one season plus
+    `episodes`, e.g. seasons=[7], episodes=[9, 10, 11, 12, 13, 14, 15, 16]; only those are monitored and
+    searched, never the whole season; other episodes of that season not yet on disk are unmonitored.
+    Refused if the disk would drop below the guard or after 5
+    requests in an hour."""
+    return await _run(tools.request(type, tmdb_id, seasons, episodes))
 
 
 @tool
 async def releases(target_id: str) -> dict:
     """Candidate releases for a download (q:...) or a missing item from problems (m:/s:/e:...),
     already filtered (no CAM, no archives, sane size, English) and scored by seeders times the
-    indexer's import track record. Each has a release_key for grab()."""
+    indexer's import track record. Each has a release_key for grab(). `rejected_by` counts why the
+    others did not pass (seeders, size, language, junk, dangerous, quality, protocol, same_title, arr =
+    Sonarr/Radarr refused it, title/episode = Jev is sure it is something else) and `rejected` lists
+    the best-seeded ones, each with every reason. `jev`, when present, is what that classifier was
+    sure about from the name; it is an opinion on a stranger's text, not proof."""
     return await _run(tools.releases(target_id))
 
 
@@ -125,7 +152,7 @@ async def releases(target_id: str) -> dict:
 async def search(target_id: str, query: str) -> dict:
     """Search indexers with your own wording for a stuck item — alternate title, original-language
     title, year, or scene-style name — when releases() found nothing good. Same filters and
-    scoring; returns release_keys for grab()."""
+    scoring, and the same rejected reasons; returns release_keys for grab()."""
     return await _run(tools.search(target_id, query))
 
 
@@ -202,48 +229,38 @@ def _can_elicit(ctx: Context) -> bool:
         return False
 
 
-class NoForm(BaseModel):
-    """Resolver result when no human form can be shown: bounded mode."""
-    reason: str
-
-
 def _form_client(ctx: Context) -> bool:
     return _client_name(ctx) in config.ELICIT_CLIENTS and _can_elicit(ctx)
 
 
-async def _question(target_id: str, action: str, ctx: Context):
+async def _question(summary: Awaitable[str], ctx: Context):
+    """The confirm form for a destructive action (or NoForm: bounded mode). `summary` checks the
+    target first, so a refusal is the tool's answer before any form is shown."""
     try:
-        summary, _ = await tools._plan(target_id, action)
+        text = await summary
     except tools.ToolError as exc:
         raise McpToolError(str(exc)) from None
     except StackError as exc:
         raise McpToolError(f"stack error: {tools.clean(exc, 300)}") from None
     if not _form_client(ctx):
         return NoForm(reason=f"client {_client_name(ctx) or 'unknown'} cannot show a form")
-    return Elicit("MediaHub: " + summary + "\n\nConfirm?", Approve)
+    return Elicit("MediaHub: " + text + "\n\nConfirm?", Approve)
+
+
+async def _remove_summary(target_id: str) -> str:
+    return (await tools.plan_remove_blocklist(target_id))[0]
+
+
+async def _delete_summary(candidate_id: str) -> str:
+    return (await deletions.plan(candidate_id)).summary
 
 
 async def _ask_remove(target_id: str, ctx: Context):
-    return await _question(target_id, "remove_blocklist", ctx)
+    return await _question(_remove_summary(target_id), ctx)
 
 
 async def _ask_delete(candidate_id: str, ctx: Context):
-    return await _question(candidate_id, _delete_action(candidate_id), ctx)
-
-
-def _delete_action(candidate_id: str) -> str:
-    return "delete_watched_seasons" if candidate_id.startswith("w:") else "delete_title"
-
-
-def _decision(answer: Any) -> str:
-    """approved | declined | bounded (no human answered: no form, or nobody at a headless client)."""
-    if isinstance(answer, AcceptedElicitation):
-        if isinstance(answer.data, NoForm):
-            return "bounded"
-        return "approved" if bool(getattr(answer.data, "confirm", False)) else "declined"
-    if isinstance(answer, DeclinedElicitation):
-        return "declined"
-    return "bounded"
+    return await _question(_delete_summary(candidate_id), ctx)
 
 
 @tool
@@ -254,7 +271,7 @@ async def remove_blocklist(
     """Remove a bad or hopeless download (q:... from status/problems) and blocklist that release so
     Sonarr/Radarr search again. Only when {owner} asked. Claude Code: they confirm in a form.
     Elsewhere: bounded (5 a day)."""
-    return await _run(tools.destructive(target_id, "remove_blocklist", _decision(answer)))
+    return await _run(confirm.remove_blocklist(target_id, confirm.decision(answer)))
 
 
 @tool
@@ -265,13 +282,15 @@ async def delete(
     """Delete a cleanup candidate from cleanup_candidates(): a whole title (t:...) or its watched
     seasons (w:...). Only titles {owner} asked to delete, one at a time. Claude Code: they confirm in a
     form. Elsewhere: bounded (cleanup candidates only). Files stay in the recycle bin 7 days; see deleted()."""
-    return await _run(tools.destructive(candidate_id, _delete_action(candidate_id), _decision(answer)))
+    return await _run(confirm.delete(candidate_id, confirm.decision(answer)))
 
 
 @tool
 async def delete_any(item_id: str, reason: str, seasons: list[int] | None = None,
-                     code: str | None = None) -> dict:
-    """Delete a title, or only the seasons you name, even if it is not a cleanup candidate. ONLY a
+                     code: str | None = None, episodes: list[int] | None = None) -> dict:
+    """Delete a title, only the seasons you name, or only some episodes of one season (pass exactly one
+    season plus `episodes`, e.g. seasons=[7], episodes=[1, 2, 3, 4, 5, 6, 7, 8]; the rest of the season
+    stays and those episodes are not downloaded again), even if it is not a cleanup candidate. ONLY a
     title {owner} named in their own message. item_id is the `item_id` from library() (t:...). `reason`
     is required: why {owner} wants it gone, in their words. Two modes, shown by status() as
     alerts.delete_any. "code" (the default): the first call returns code_sent; ask {owner} for the code
@@ -280,7 +299,7 @@ async def delete_any(item_id: str, reason: str, seasons: list[int] | None = None
     alert channel, so this refuses; tell {owner} an alert channel (or no-code mode) must be set up, and
     use `delete` for cleanup candidates meanwhile. Refused while it is playing.
     Files stay in the recycle bin 7 days; undo_delete brings it back."""
-    return await _run(tools.delete_any(item_id, reason, seasons, code))
+    return await _run(confirm.delete_any(item_id, reason, seasons, code, episodes))
 
 
 @tool
@@ -289,14 +308,14 @@ async def undo_delete(undo_id: str) -> dict:
     recycle bin, the title is added back to Sonarr/Radarr if it was removed (or its seasons
     re-monitored) and a rescan runs, so Plex shows it again. undo_id comes from deleted(). Only when
     {owner} asks to bring something back. Seeding torrents are not restored; downloads are not redone."""
-    return await _run(tools.undo_delete(undo_id))
+    return await _run(deletions.undo(undo_id))
 
 
 @tool
 async def deleted() -> dict:
     """Every delete in the last 30 days (cleanup, bot and delete_any), newest first: what, when,
     why, size, whether it can still be undone and until when, and the steps to undo it."""
-    return await _run(tools.deleted())
+    return await _run(deletions.history())
 
 
 def transport_security() -> TransportSecuritySettings:

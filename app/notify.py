@@ -31,7 +31,7 @@ from datetime import datetime
 
 import httpx
 
-from . import config
+from . import config, jsonstore
 
 log = logging.getLogger("mediahub.notify")
 # httpx logs "HTTP Request: POST <full url>" at INFO; for Telegram the URL holds the bot token.
@@ -51,7 +51,7 @@ class NotifyError(Exception):
 
 @dataclass(frozen=True)
 class Alert:
-    kind: str     # "stuck_download" | "no_release" | "import_failed"
+    kind: str     # "stuck_download" | "slow_download" | "no_release" | "import_failed"
     title: str    # from *arr metadata, e.g. "Northern Line S01E08" — never a release name
     detail: str   # fixed wording chosen by the caller
 
@@ -60,8 +60,10 @@ _SAFE_TITLE = re.compile(r"[^\w\s:'&.,!?()\-]", re.UNICODE)
 
 SUGGEST = {
     "stuck_download": "Ask your media agent: \"look at the stuck download for {title}\".",
+    "slow_download": "Ask your media agent: \"find a faster release for {title}\", or leave it running.",
     "no_release": "Ask your media agent: \"search other names for {title}\".",
     "import_failed": "Ask your media agent: \"why did {title} fail to import?\"",
+    "test": "Nothing needed; this only checks that alerts arrive.",
     "bot_action": "Nothing needed. To undo a delete, ask your media agent: \"what did you delete?\"",
     "weekly_cleanup": "Show {owner} these cleanup candidates; delete only the ones they pick.",
     "weekly_picks": "Send {owner} 3 picks grounded in their ratings (taste + history + find); request nothing "
@@ -199,6 +201,27 @@ def _telegram_payload(message: str) -> dict:
     return {"chat_id": config.TELEGRAM_CHAT_ID, "text": _clip(message), "disable_web_page_preview": True}
 
 
+# The result of the last delivery attempt on any channel, kept across restarts for health().
+LAST_PATH = config.ROOT / "data" / "notify-last.json"
+
+
+def _record(ch: str, kind: str, ok: bool, error: str | None) -> None:
+    """Persist {at, channel, kind, ok, error}. `error` is an HTTP status or an exception class name,
+    never a URL, token or exception text. A failure to write is logged and ignored."""
+    row = {"at": datetime.now().astimezone().isoformat(timespec="seconds"), "channel": ch,
+           "kind": kind, "ok": ok, "error": error}
+    try:
+        jsonstore.write_json(LAST_PATH, row)
+    except OSError as exc:
+        log.warning("could not record the alert result: %s", exc.__class__.__name__)
+
+
+def last_delivery() -> dict | None:
+    """The last recorded delivery attempt, or None if nothing was ever sent."""
+    row = jsonstore.load(LAST_PATH, None)
+    return row if isinstance(row, dict) else None
+
+
 async def _post(message: str, kind: str = "alert") -> bool:
     ch = channel()
     try:
@@ -211,11 +234,14 @@ async def _post(message: str, kind: str = "alert") -> bool:
                                  headers={"Authorization": f"Bearer {config.WEBHOOK_KEY}"})
         if r.status_code >= 300:
             log.warning("%s post HTTP %s", ch, r.status_code)
+            _record(ch, kind, False, f"HTTP {r.status_code}")
             return False
     except Exception as exc:
         # Class name only: str(exc) can contain the URL, and the Telegram URL holds the bot token.
         log.warning("%s post failed: %s", ch, exc.__class__.__name__)
+        _record(ch, kind, False, exc.__class__.__name__)
         return False
+    _record(ch, kind, True, None)
     return True
 
 
@@ -232,6 +258,12 @@ async def send(alerts: list[Alert], status_line: str | None = None) -> bool:
         return False
     _sent.append(now)
     return True
+
+
+async def send_test() -> bool:
+    """One test note through the active channel (health(test_alert=true)). Same hourly budget as
+    alerts. Never raises; returns whether it went."""
+    return await send([Alert("test", "MediaHub", "test alert from the health check.")])
 
 
 # --- confirmation codes (delete_any) ----------------------------------------

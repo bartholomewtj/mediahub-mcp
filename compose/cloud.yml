@@ -1,0 +1,113 @@
+# Cloud-backed media library (rclone crypt + mergerfs). Added on top of
+# docker-compose.yml and stack.yml when MEDIAHUB_CLOUD=rclone (needs MEDIAHUB_STACK=full).
+#
+# The `cloud` container mounts the encrypted remote at /mnt/remote and merges local
+# MEDIA_ROOT (first-found write target) + /mnt/remote at /mnt/merged. Consuming apps
+# receive /mnt/merged via :rslave bind propagation, so downloads and hardlinks stay
+# 100% local while aged library files offload to cloud storage without changing paths.
+#
+# rclone.conf lives in <MEDIAHUB_HOME>/rclone.conf alongside secrets.env (never in the repo).
+# CLOUD_MOUNT_DIR is a clean empty host folder OUTSIDE MEDIA_ROOT used only for mount propagation.
+
+x-cloud-media: &cloud-media "${CLOUD_MOUNT_DIR:?set CLOUD_MOUNT_DIR in stack.env}/merged/:/media:rslave"
+x-tz: &tz "${TZ:-Etc/UTC}"
+
+services:
+  cloud:
+    build:
+      context: ./cloud
+      dockerfile: Dockerfile
+    image: mediahub-cloud:local
+    container_name: ${MEDIAHUB_PREFIX:-}mediahub-cloud
+    restart: unless-stopped
+    cap_add:
+      - SYS_ADMIN
+    devices:
+      - /dev/fuse:/dev/fuse
+    security_opt:
+      - apparmor:unconfined
+    env_file:
+      - ${MEDIAHUB_HOME:?run compose through mh.ps1 or mh.sh}/stack.env
+    environment:
+      TZ: *tz
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+    volumes:
+      - ${MEDIAHUB_HOME}/rclone.conf:/config/rclone-src/rclone.conf:ro
+      - ${MEDIA_ROOT:?set MEDIA_ROOT in stack.env}:/local
+      - ${CLOUD_MOUNT_DIR:?set CLOUD_MOUNT_DIR in stack.env}:/mnt:rshared
+      - cloud-cache:/cache
+    healthcheck:
+      test: ["CMD", "test", "-f", "/mnt/merged/.cloud-mounted"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+    mem_limit: 512m
+    cpus: 1.00
+
+  sonarr:
+    volumes: !override
+      - sonarr-config:/config
+      - *cloud-media
+    depends_on:
+      cloud: { condition: service_healthy }
+
+  radarr:
+    volumes: !override
+      - radarr-config:/config
+      - *cloud-media
+    depends_on:
+      cloud: { condition: service_healthy }
+
+  qbittorrent:
+    entrypoint: ["/bin/sh", "/usr/local/bin/wait-cloud-mount.sh"]
+    volumes: !override
+      - qbittorrent-config:/config
+      - *cloud-media
+      - ./cloud/wait-cloud-mount.sh:/usr/local/bin/wait-cloud-mount.sh:ro
+    depends_on:
+      cloud: { condition: service_healthy }
+
+  plex:
+    volumes: !override
+      - plex-config:/config
+      - *cloud-media
+    depends_on:
+      cloud: { condition: service_healthy }
+
+  bazarr:
+    volumes: !override
+      - bazarr-config:/config
+      - *cloud-media
+    depends_on:
+      cloud: { condition: service_healthy }
+
+  mediahub:
+    environment:
+      LOCAL_DISK_PATH: /local-media
+      CLOUD_SENTINEL: /media/.cloud-mounted
+    volumes: !override
+      - mediahub-data:/opt/mediahub/data
+      - *cloud-media
+      - ${MEDIA_ROOT:?set MEDIA_ROOT in stack.env}:/local-media:ro
+      - ./scripts:/scripts:ro
+      - ${TASTE_DIR:-mediahub-taste}:/taste
+    depends_on:
+      cloud: { condition: service_healthy }
+
+  setup:
+    volumes: !override
+      - ${MEDIAHUB_HOME}:/mh-home
+      - *cloud-media
+      - sonarr-config:/cfg/sonarr:ro
+      - radarr-config:/cfg/radarr:ro
+      - prowlarr-config:/cfg/prowlarr:ro
+      - bazarr-config:/cfg/bazarr:ro
+      - plex-config:/cfg/plex:ro
+      - qbittorrent-config:/cfg/qbittorrent
+    depends_on:
+      cloud: { condition: service_healthy }
+
+volumes:
+  cloud-cache:

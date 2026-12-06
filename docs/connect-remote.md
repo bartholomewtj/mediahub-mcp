@@ -10,15 +10,21 @@ following on its own. They are your choice, made with the risks below in mind.
 
 ## Before you choose
 
-- **What sits on port 8000.** The same port serves `/mcp` (token required) and the read-only
-  status page and its JSON (`/`, `/api/...`), which have **no login**. They show titles, downloads,
-  disk space and service health, never keys. Anything that exposes port 8000 exposes those pages
-  to the same audience unless you limit it to `/mcp`.
-- **The Host check.** The MCP endpoint only accepts requests whose `Host` header is `127.0.0.1` or
-  `localhost`, plus the names you list in `MCP_ALLOWED_HOSTS` (protection against DNS rebinding).
-  A request that arrives with another host name is refused with HTTP 421 "Invalid Host header",
-  even with the right token. Either list your proxy's or Tailscale name (next section) or have the
-  proxy send `Host: 127.0.0.1:8000` upstream. A browser `Origin` header is checked the same way.
+- **What sits on port 8000.** The same port serves `/mcp` (bearer token required on every host,
+  including localhost) and the read-only status page and its JSON (`/`, `/api/...`), which show
+  titles, downloads, disk space and service health, never keys. On loopback hosts (`127.0.0.1`,
+  `localhost`, `[::1]`), `/` and `/api/...` stay read-only without a token so local browsing and
+  `verify-stack` keep working. On any **non-loopback `Host`** (allowed via `MCP_ALLOWED_HOSTS`),
+  `/` and `/api/...` **also require `Authorization: Bearer <MCP_TOKEN>`** (HTTP 401 without it, or
+  HTTP 503 if `MCP_TOKEN` is unset). Even with that guard, prefer proxying `/mcp` only unless you
+  explicitly want to send the Bearer header to `/api/...`, and never rewrite `Host: 127.0.0.1:8000`
+  on `/` or `/api/...` from a remote proxy (that would make remote requests look local).
+- **The Host and Origin check (all routes).** Every route (`/`, `/api/...` and `/mcp`) enforces
+  DNS-rebinding protection: MediaHub only accepts requests whose `Host` header is `127.0.0.1`,
+  `localhost`, `[::1]`, or a name listed in `MCP_ALLOWED_HOSTS`. Any other `Host` is refused with
+  HTTP 421 "Invalid Host header", and any unallowed `Origin` header is refused with HTTP 403
+  "Invalid Origin header", even with the right token. Either list your proxy's or Tailscale name
+  (next section) or have a `/mcp`-only proxy send `Host: 127.0.0.1:8000` upstream.
 - **`MCP_ALLOWED_HOSTS`.** In `MEDIAHUB_HOME/stack.env`, a comma-separated list of extra host names
   (optionally with a port, or `:*` for any port) that may appear in the `Host` header, added to the
   localhost names. For example `MCP_ALLOWED_HOSTS=mediahub.example.lan,mediahub.example.lan:*,mymachine.tailnet-name.ts.net`.
@@ -64,11 +70,13 @@ that plus `/mcp`. The command syntax differs between Tailscale versions: check `
 above) and recreate the `mediahub` container. No proxy that rewrites `Host` is needed. Test with
 your client before relying on it.
 
-Risk: every device and user on your tailnet (and anyone you share the machine with) reaches the
-status pages and, with the token, the tools. Use Tailscale ACLs to limit it.
+Risk: every device and user on your tailnet (and anyone you share the machine with) can reach the
+endpoint. Because `tailscale serve` forwards the `.ts.net` `Host` header, `/` and `/api/...` as well
+as `/mcp` all require the `Authorization: Bearer <MCP_TOKEN>` header remotely (a plain browser visit
+without the header gets HTTP 401). Use Tailscale ACLs to limit which devices can reach the port.
 
 **Never use `tailscale funnel`** for MediaHub unless you understand it makes the URL public on the
-internet: then anyone can read the status pages and try tokens against `/mcp`.
+internet: anyone can probe the endpoint and try tokens against `/mcp` and `/api/...`.
 
 ## Option 3: Reverse proxy with TLS and its own login
 

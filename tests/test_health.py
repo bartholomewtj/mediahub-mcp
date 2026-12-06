@@ -7,11 +7,11 @@ import unittest
 from app.health import (
     DONE_STATES,
     is_junk,
-    pick_release,
-    pick_scored,
+    judge_releases,
     rank_releases,
     reject_reason,
     score,
+    slow_window,
     swarm_dead,
     track_record,
 )
@@ -308,10 +308,7 @@ class Ranking(unittest.TestCase):
         ranked = rank_releases([slow, good], **self.kw())
         self.assertEqual([r["release"]["title"] for r in ranked],
                          ["Movie.2024.1080p.WEB-B", "Movie.2024.1080p.WEB-A"])
-        self.assertIs(pick_scored([slow, good], **self.kw()), good)
-        # The old seeders-only picker would have taken the IndexerC one.
-        self.assertIs(pick_release([slow, good], current_resolution=1080,
-                                   current_seeders=0, current_dead=True), slow)
+        self.assertIs(ranked[0]["release"], good)
 
     def test_score_scales_with_track(self):
         r = rel("X", 10, leechers=5)
@@ -334,14 +331,14 @@ class Ranking(unittest.TestCase):
         self.assertNotIn("score", r)  # original untouched
         self.assertIsNone(rank_releases([rel("NoSize.1080p", 20)], **self.kw())[0]["size_gb"])
 
-    def test_rules_from_pick_release_still_apply(self):
+    def test_watch_rules_apply(self):
         releases = [
             rel("Show.S01E01.CAM", 99),
             rel("Show.S01E01.1080p.WEB", 50),                 # current title
             rel("Show.S01E01.720p.WEB", 50, 720),            # one step down: ok
             rel("Show.S01E01.480p.WEB", 90, 480),            # two steps: no
             rel("Show.S01E01.1080p.Zero", 0),
-            rel("Show.S01E01.1080p.Two", 2),                 # < MIN_SEEDERS
+            rel("Show.S01E01.1080p.Two", 2),                 # enough only because the current one is dead
             rel("Show.S01E01.1080p.Rej", 70, rejected=True, rejections=["Must contain: English"]),
             rel("Show.S01E01.1080p.Cut", 30, rejected=True, rejections=["Cutoff not met"]),
             rel("Show.S01E01.1080p.FRENCH", 80),
@@ -350,8 +347,38 @@ class Ranking(unittest.TestCase):
         ranked = rank_releases(releases, **self.kw(current_title="show.s01e01.1080p.web"))
         self.assertEqual(
             [r["release"]["title"] for r in ranked],
-            ["Show.S01E01.720p.WEB", "Show.S01E01.1080p.Cut"],
+            ["Show.S01E01.720p.WEB", "Show.S01E01.1080p.Cut", "Show.S01E01.1080p.Two"],
         )
+
+    def test_every_rejected_release_has_its_reasons(self):
+        releases = [
+            rel("Show.S01E01.1080p.WEB", 50),
+            rel("Show.S01E01.CAM.1080p", 2),
+            rel("Show.S01E01.1080p.FRENCH", 80),
+            rel("Show.S01E01.1080p.HC.WEB", 80),
+            rel("Show.S01E01.1080p.zip", 80),
+            rel("Show.S01E01.1080p.NZB", 80, protocol="usenet"),
+            rel("Show.S01E01.1080p.Huge", 80, size=90 * GB),
+            rel("Show.S01E01.480p.WEB", 80, 480),
+            rel("Show.S01E01.WEB", 80, 0),
+            rel("Show.S01E01.1080p.Rej", 80, rejected=True, rejections=["Must contain: English"]),
+            rel("Show.S01E01.1080p.Good", 80),
+        ]
+        ranked, rejected = judge_releases(releases, **self.kw(
+            current_title="Show.S01E01.1080p.WEB", current_dead=False, runtime_minutes=50))
+        self.assertEqual([r["release"]["title"] for r in ranked], ["Show.S01E01.1080p.Good"])
+        self.assertEqual([r["why"] for r in rejected], [
+            [("same_title", "it is the current download")],
+            [("junk", "cam/telesync/screener"), ("seeders", "2, needs 3")],
+            [("language", "foreign language")],
+            [("language", "hardcoded subtitles")],
+            [("dangerous", "archive or executable")],
+            [("protocol", "not a torrent")],
+            [("size", "size implausible for runtime")],
+            [("quality", "480p is more than one step below the current 1080p")],
+            [("quality", "unknown resolution")],
+            [("arr", "Sonarr/Radarr rejected it")],
+        ])
 
     def test_healthier_than_current_required(self):
         releases = [rel("A.1080p", 9), rel("B.1080p", 10)]
@@ -392,45 +419,46 @@ class Ranking(unittest.TestCase):
         self.assertEqual(len(rank_releases(releases, **self.kw(limit=2))), 2)
         self.assertEqual(rank_releases(releases, **self.kw(limit=2))[0]["release"]["title"], "R4.1080p")
         self.assertEqual(rank_releases([], **self.kw()), [])
-        self.assertIsNone(pick_scored([], **self.kw()))
 
     def test_ties_keep_search_order(self):
         releases = [rel("First.1080p", 20), rel("Second.1080p", 20)]
-        self.assertEqual(pick_scored(releases, **self.kw())["title"], "First.1080p")
+        self.assertEqual(rank_releases(releases, **self.kw())[0]["release"]["title"], "First.1080p")
 
 
-class PickReleaseUnchanged(unittest.TestCase):
-    def test_drops_one_step_when_healthier(self):
-        releases = [
-            rel("Movie.2160p.BluRay", 1, 2160),
-            rel("Movie.1080p.WEB", 40, 1080),
-            rel("Movie.720p.WEB", 80, 720),
-        ]
-        winner = pick_release(releases, current_resolution=2160, current_seeders=1, current_dead=True)
-        self.assertEqual(winner["title"], "Movie.1080p.WEB")
+H = 3600.0
 
-    def test_skips_junk_and_same_title(self):
-        releases = [
-            rel("Show.S01E01.CAM", 99),
-            rel("Show.S01E01.1080p.WEB", 12, 1080),
-            rel("Show.S01E01.2160p.BluRay", 1, 2160),
-        ]
-        winner = pick_release(
-            releases, current_resolution=1080, current_seeders=0, current_dead=True,
-            current_title="Show.S01E01.1080p.WEB",
-        )
-        self.assertIsNone(winner)
 
-    def test_allows_cutoff_reject(self):
-        releases = [rel("Movie.1080p.WEB", 40, rejected=True, rejections=["Cutoff not met: WEBDL-1080p"])]
-        winner = pick_release(releases, current_resolution=2160, current_seeders=0, current_dead=True)
-        self.assertEqual(winner["title"], "Movie.1080p.WEB")
+class SlowWindow(unittest.TestCase):
+    """Passes of a download, two minutes apart; speeds in bytes per second."""
 
-    def test_old_picker_ignores_new_rules(self):
-        # pick_release keeps its old behaviour: no language/indexer logic.
-        releases = [rel("Movie.FRENCH.1080p", 40, indexer=INDEXER_C)]
-        winner = pick_release(releases, current_resolution=1080, current_seeders=0, current_dead=True)
-        self.assertEqual(winner["title"], "Movie.FRENCH.1080p")
+    def play(self, *stretches, start=0):
+        ts, got, since, base, hit = 0.0, start, None, 0, None
+        for hours, speed in stretches:
+            for _ in range(int(hours * 30)):
+                since, base, average = slow_window(since, base, now_ts=ts, downloaded=int(got))
+                if average is not None and hit is None:
+                    hit = ts / H
+                ts, got = ts + 120, got + speed * 120
+        return hit
+
+    def test_a_crawl_is_flagged_after_twelve_hours(self):
+        self.assertAlmostEqual(self.play((13, 50_000)), 12, delta=0.1)
+        self.assertIsNone(self.play((11.9, 50_000)))
+        self.assertIsNone(self.play((40, 110_000)))
+
+    def test_a_fast_start_does_not_delay_it(self):
+        self.assertAlmostEqual(self.play((5, 2_000_000), (13, 20_000)), 17, delta=0.2)
+
+    def test_a_short_burst_does_not_hide_it_but_a_real_one_does(self):
+        self.assertAlmostEqual(self.play((6, 20_000), (0.1, 300_000), (7, 20_000)), 12, delta=0.1)
+        self.assertIsNone(self.play((6, 20_000), (1, 3_000_000), (11, 20_000)))
+
+    def test_time_off_does_not_count(self):
+        self.assertEqual(slow_window(0, 0, now_ts=20 * H, downloaded=0, idle_s=10 * H), (10 * H, 0, None))
+        self.assertEqual(slow_window(0, 0, now_ts=22 * H, downloaded=0, idle_s=10 * H)[2], 0)
+
+    def test_a_counter_that_went_back_starts_again(self):
+        self.assertEqual(slow_window(0, 500, now_ts=20 * H, downloaded=10), (20 * H, 10, None))
 
 
 T0 = 1_800_000_000.0

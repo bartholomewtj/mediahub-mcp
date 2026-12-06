@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from . import config
+from . import config, jsonstore
 
 KEEP = timedelta(days=14)
 _lock = asyncio.Lock()
@@ -47,11 +47,7 @@ def _read() -> list[dict[str, Any]]:
 
 
 def _write(rows: list[dict[str, Any]]) -> None:
-    p = _path()
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(rows, indent=2), encoding="utf-8")
-    tmp.replace(p)
+    jsonstore.write_json(_path(), rows)
 
 
 def _prune(rows: list[dict[str, Any]], now: datetime) -> list[dict[str, Any]]:
@@ -109,11 +105,7 @@ async def add_agent_grab(target: str, now: datetime | None = None) -> None:
             data = {}
         data = {k: [s for s in v if (p := _parse(s)) and now - p <= KEEP] for k, v in data.items()}
         data.setdefault(target, []).append(now.isoformat())
-        p = _grabs_path()
-        p.parent.mkdir(parents=True, exist_ok=True)
-        tmp = p.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps({k: v for k, v in data.items() if v}, indent=2), encoding="utf-8")
-        tmp.replace(p)
+        jsonstore.write_json(_grabs_path(), {k: v for k, v in data.items() if v})
 
 
 async def update(match: Callable[[dict[str, Any]], bool],

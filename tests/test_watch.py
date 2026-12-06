@@ -1,39 +1,23 @@
-"""Pure-function tests for download watch. No running stack required."""
+"""Pure-function tests for download watch (and the health rules it uses). No running stack required."""
 
 from __future__ import annotations
 
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from app.watch import (
+from app.health import (
     STALL, GRACE,
     classify_download,
     cutoff_only,
-    first_missing_episode,
     is_healthier,
     is_junk,
-    pick_release,
     quality_allowed,
     resolution_of,
-    season_numbers,
 )
+from app.watch import missing_episodes
 
 
 NOW = datetime(2026, 8, 27, 12, 0, tzinfo=timezone.utc)
-
-
-def rel(title, seeders, resolution=1080, rejected=False, rejections=None, leechers=0):
-    return {
-        "protocol": "torrent",
-        "title": title,
-        "seeders": seeders,
-        "leechers": leechers,
-        "rejected": rejected,
-        "rejections": rejections or [],
-        "guid": title,
-        "indexerId": 1,
-        "quality": {"quality": {"name": f"WEBDL-{resolution}p", "resolution": resolution}},
-    }
 
 
 class JunkAndQuality(unittest.TestCase):
@@ -66,63 +50,22 @@ class JunkAndQuality(unittest.TestCase):
 
 
 class Scoring(unittest.TestCase):
-    def test_dead_needs_three_seeders(self):
-        self.assertTrue(is_healthier(0, 3, True))
-        self.assertFalse(is_healthier(0, 2, True))
+    def test_dead_needs_one_seeder(self):
+        self.assertTrue(is_healthier(0, 1, True))
+        self.assertTrue(is_healthier(10, 1, True))    # in error: its seeders do not help it
+        self.assertFalse(is_healthier(0, 0, True))
+
+    def test_nothing_to_replace_needs_three_seeders(self):
+        self.assertTrue(is_healthier(0, 3, False))
+        self.assertFalse(is_healthier(0, 2, False))
+
+    def test_a_live_download_needs_three_even_when_two_is_double(self):
+        self.assertFalse(is_healthier(1, 2, False))
+        self.assertTrue(is_healthier(1, 3, False))
 
     def test_stalled_needs_double_seeders(self):
         self.assertTrue(is_healthier(5, 10, False))
         self.assertFalse(is_healthier(5, 9, False))
-
-    def test_pick_skips_junk_and_same_title(self):
-        releases = [
-            rel("Show.S01E01.CAM", 99),
-            rel("Show.S01E01.1080p.WEB", 12, 1080),
-            rel("Show.S01E01.2160p.BluRay", 1, 2160),
-        ]
-        winner = pick_release(
-            releases, current_resolution=1080, current_seeders=0, current_dead=True,
-            current_title="Show.S01E01.1080p.WEB",
-        )
-        self.assertIsNone(winner)  # only healthy non-junk is the current title
-
-    def test_pick_drops_one_step_when_healthier(self):
-        releases = [
-            rel("Movie.2160p.BluRay", 1, 2160),
-            rel("Movie.1080p.WEB", 40, 1080),
-            rel("Movie.720p.WEB", 80, 720),
-        ]
-        winner = pick_release(
-            releases, current_resolution=2160, current_seeders=1, current_dead=True,
-        )
-        self.assertEqual(winner["title"], "Movie.1080p.WEB")
-
-    def test_pick_will_not_drop_two_steps(self):
-        releases = [rel("Movie.720p.WEB", 80, 720)]
-        winner = pick_release(
-            releases, current_resolution=2160, current_seeders=0, current_dead=True,
-        )
-        self.assertIsNone(winner)
-
-    def test_pick_allows_cutoff_reject_when_dropping(self):
-        releases = [rel(
-            "Movie.1080p.WEB", 40, 1080,
-            rejected=True, rejections=["Cutoff not met: WEBDL-1080p"],
-        )]
-        winner = pick_release(
-            releases, current_resolution=2160, current_seeders=0, current_dead=True,
-        )
-        self.assertEqual(winner["title"], "Movie.1080p.WEB")
-
-    def test_pick_skips_other_rejects(self):
-        releases = [rel(
-            "Movie.1080p.WEB", 40, 1080,
-            rejected=True, rejections=["Must contain: English"],
-        )]
-        winner = pick_release(
-            releases, current_resolution=1080, current_seeders=0, current_dead=True,
-        )
-        self.assertIsNone(winner)
 
 
 class Classify(unittest.TestCase):
@@ -191,12 +134,7 @@ class Classify(unittest.TestCase):
 
 
 class Episodes(unittest.TestCase):
-    def test_season_numbers(self):
-        self.assertEqual(season_numbers([{"seasonNumber": 1}, {"seasonNumber": 2}]), [1, 2])
-        self.assertEqual(season_numbers([1, 2]), [1, 2])
-        self.assertIsNone(season_numbers([]))
-
-    def test_first_missing_skips_future_and_owned(self):
+    def test_missing_skips_future_and_owned(self):
         eps = [
             {"id": 1, "seasonNumber": 1, "episodeNumber": 1, "monitored": True, "hasFile": True,
              "airDateUtc": "2020-01-01T00:00:00Z"},
@@ -205,10 +143,9 @@ class Episodes(unittest.TestCase):
             {"id": 3, "seasonNumber": 1, "episodeNumber": 3, "monitored": True, "hasFile": False,
              "airDateUtc": "2099-01-01T00:00:00Z"},
         ]
-        got = first_missing_episode(eps, seasons=[1], queued_ids=set(), now=NOW)
-        self.assertEqual(got["id"], 2)
-        got = first_missing_episode(eps, seasons=[1], queued_ids={2}, now=NOW)
-        self.assertIsNone(got)
+        got = missing_episodes(eps, seasons=[1], queued_ids=set(), now=NOW)
+        self.assertEqual([e["id"] for e in got], [2])
+        self.assertEqual(missing_episodes(eps, seasons=[1], queued_ids={2}, now=NOW), [])
 
 
 if __name__ == "__main__":

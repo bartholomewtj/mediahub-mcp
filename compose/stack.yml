@@ -16,6 +16,8 @@ x-lsio-env: &lsio-env
 x-common: &common
   restart: unless-stopped
   network_mode: "service:net"
+  security_opt:
+    - no-new-privileges:true
   depends_on:
     net:
       condition: service_started
@@ -33,20 +35,20 @@ services:
 
   flaresolverr:
     <<: *common
-    image: ghcr.io/flaresolverr/flaresolverr:v3.5.0
+    image: ghcr.io/flaresolverr/flaresolverr:v3.5.2
     container_name: ${MEDIAHUB_PREFIX:-}flaresolverr
     environment:
       LOG_LEVEL: info
       TZ: *tz
       # One browser is enough for the few tagged indexers; default is 4.
       MAX_CONCURRENT_SESSIONS: "1"
-    shm_size: 128m
-    mem_limit: 512m
+    shm_size: 512m
+    mem_limit: 1g
     cpus: 0.75
 
   prowlarr:
     <<: *common
-    image: lscr.io/linuxserver/prowlarr:2.5.2
+    image: lscr.io/linuxserver/prowlarr:3.0.2
     container_name: ${MEDIAHUB_PREFIX:-}prowlarr
     environment: *lsio-env
     volumes:

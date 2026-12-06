@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 
-from app import checks, config, notify, tools
+from app import checks, config, confirm, deletions, notify, tools
 
 TOKEN = "123456:SECRET-token_ABC"
 CHAT = "-100987654321"
@@ -352,14 +352,14 @@ def test_webhook_budget_still_applies(http, webhook):
 # --- delete_any gate -----------------------------------------------------------
 
 def _delete_any(*args, **kw):
-    return run(tools.delete_any(*args, **kw))
+    return run(confirm.delete_any(*args, **kw))
 
 
 def test_delete_any_refused_when_code_required_and_no_channel(cfg):
     cfg(NOTIFIER="")
     spy = AsyncMock()
     with patch.object(config, "DELETE_ANY_REQUIRE_CODE", True), \
-            patch.object(tools, "_plan_delete_any", spy), \
+            patch.object(deletions, "plan", spy), \
             patch.object(tools.stack, "plex_sessions", spy):
         with pytest.raises(tools.ToolError) as exc:
             _delete_any("t:sonarr:5", "x")             # refuses before even checking the reason
@@ -378,31 +378,31 @@ def test_delete_any_refused_with_a_channel_named_but_not_configured(cfg):
 
 
 def test_delete_any_works_without_a_channel_in_no_code_mode(cfg):
-    from test_bot_tools import DeleteAny
+    from test_deletions import DeleteAny
     case = DeleteAny("test_default_is_one_call_no_code")
     case.setUp()
     try:
         cfg(NOTIFIER="", WEBHOOK_URL="", WEBHOOK_KEY="")        # undo the webhook that setUp configured
         assert not notify.enabled()
-        m = case.stack()
         with patch.object(config, "DELETE_ANY_REQUIRE_CODE", False):
-            out, code_mock, _ = case.go(m, lambda: tools.delete_any("t:sonarr:5", "the owner said it is boring"))
+            out, code_mock, _ = case.go(lambda: confirm.delete_any("t:sonarr:5", "the owner said it is boring"))
         assert (out["status"], out["mode"]) == ("done", "delete_any")
         code_mock.assert_not_called()
-        m["delete_series"].assert_awaited_once_with(5)
+        assert case.fake.show(5) is None
     finally:
         case.doCleanups()
 
 
 def test_delete_any_with_code_and_a_channel_sends_the_code(cfg):
-    from test_bot_tools import DeleteAny
+    from test_deletions import DeleteAny
     case = DeleteAny("test_first_call_sends_code_and_deletes_nothing")
     case.setUp()
     try:
         cfg(NOTIFIER="telegram", TELEGRAM_BOT_TOKEN=TOKEN, TELEGRAM_CHAT_ID=CHAT)
-        out, code_mock, _ = case.go(case.stack(), lambda: tools.delete_any("t:sonarr:5", "the owner said boring"))
+        out, code_mock, _ = case.go(lambda: confirm.delete_any("t:sonarr:5", "the owner said boring"))
         assert out["status"] == "code_sent"
         code_mock.assert_awaited_once()
+        assert case.fake.show(5) is not None
     finally:
         case.doCleanups()
 
@@ -411,9 +411,9 @@ def test_delete_any_with_code_and_a_channel_sends_the_code(cfg):
 
 def _status():
     from app import watch
+    from fake_stack import FakeStack
     with patch.object(tools.services, "gather_status", AsyncMock(return_value={})), \
-            patch.object(tools, "_swarm", AsyncMock(return_value={})), \
-            patch.object(tools.stack, "disk_free_gb", AsyncMock(return_value=100.0)), \
+            tools.stack.using(FakeStack(free_gb=100.0)), \
             patch.object(watch, "snapshot", AsyncMock(return_value={})):
         return run(tools.status())
 

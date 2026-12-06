@@ -101,6 +101,9 @@
   @media (prefers-reduced-motion: reduce) { .flash { animation: none; } }
 
   .empty { color: var(--dim); font-size: 0.88rem; padding: 0.6rem 0; }
+  .checklist { margin: 0.5rem 0 0; padding-left: 1.25rem; font-size: 0.88rem; }
+  .checklist li { margin: 0.3rem 0; }
+  .checklist code { background: var(--panel-2); padding: 0.08rem 0.3rem; border-radius: 4px; font-size: 0.82rem; }
   @media (max-width: 600px) { body { padding: 1rem 0.75rem; } .trunc { max-width: 180px; } }
 </style>
 </head>
@@ -115,6 +118,9 @@
   <div class="services" id="services"></div>
 
   <div class="diskline unknown" id="diskline">Media disk: unknown</div>
+
+  <div id="cloud-banner" style="margin-top:0.75rem"></div>
+  <div id="setup-card" style="margin-top:0.75rem"></div>
 
   <h2>Needs attention <span id="problem-count" class="muted"></span></h2>
   <div id="problems"></div>
@@ -221,13 +227,14 @@ function renderQueue(queue) {
   const rows = queue.map(q => `<tr>
     <td class="trunc" title="${esc(q.title)}">${esc(q.title)}</td>
     <td>${esc(q.service)}</td>
+    <td>${esc((q.verdict || "–").replace(/_/g, " "))}</td>
     <td style="min-width:90px">${bar(q.percent)}</td>
     <td class="num">${esc(q.percent)}%</td>
     <td class="num">${esc(q.size_gb ?? "–")} GB</td>
     <td>${esc(q.eta || "–")}</td>
   </tr>`).join("");
   $("queue").innerHTML = `<div class="card"><table>
-    <thead><tr><th>Title</th><th>From</th><th>Progress</th><th class="num">%</th>
+    <thead><tr><th>Title</th><th>From</th><th>State</th><th>Progress</th><th class="num">%</th>
     <th class="num">Size</th><th>ETA</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
@@ -331,9 +338,70 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) refresh();
 });
 
+function renderSetupAndCloud(checksData) {
+  const cloudEl = $("cloud-banner");
+  const setupEl = $("setup-card");
+  const list = (checksData && Array.isArray(checksData.checks)) ? checksData.checks : [];
+
+  // Prominent read-only banner when optional cloud mount sentinel fails.
+  const cloudRow = list.find(c => c && c.check === "cloud mount" && !c.ok);
+  if (cloudRow) {
+    cloudEl.innerHTML = `<div class="card error">
+      <div class="card-head">
+        <span class="tag error">cloud offline</span>
+        <span class="card-title">Cloud mount offline — run <code>mh doctor</code> for recovery steps</span>
+      </div>
+      <div class="detail">${esc(cloudRow.detail || "Remote sentinel missing")}</div>
+    </div>`;
+  } else {
+    cloudEl.innerHTML = "";
+  }
+
+  // Read-only "Finish Setup" checklist; auto-hides once Plex is claimed and indexers exist.
+  const plexClaimed = list.find(c => c && c.check === "plex claimed");
+  const plexErr = list.find(c => c && c.check === "plex" && !c.ok);
+  const prowlarrIdx = list.find(c => c && c.check === "prowlarr indexers");
+  const alertsNone = list.find(c => c && c.check === "Alerts: none");
+
+  const needPlex = Boolean((plexClaimed && !plexClaimed.ok) || plexErr);
+  const needIndexers = Boolean(prowlarrIdx && !prowlarrIdx.ok);
+
+  if (!needPlex && !needIndexers) {
+    setupEl.innerHTML = "";
+    return;
+  }
+
+  const plexHref = safeUrl(LINKS.Plex ? `${LINKS.Plex.replace(/\/$/, "")}/web` : "http://localhost:32400/web");
+  const prowlHref = safeUrl(LINKS.Prowlarr || "http://localhost:9696");
+  const items = [];
+  if (needPlex) {
+    const link = plexHref ? `<a class="docs" href="${esc(plexHref)}" target="_blank" rel="noopener">${esc(plexHref)}</a>` : "<code>http://localhost:32400/web</code>";
+    items.push(`<li>Claim Plex server (${link} or set <code>PLEX_CLAIM</code> in <code>stack.env</code> and run <code>mh init</code>)</li>`);
+  }
+  if (needIndexers) {
+    const link = prowlHref ? `<a class="docs" href="${esc(prowlHref)}" target="_blank" rel="noopener">${esc(prowlHref)}</a>` : "<code>http://localhost:9696</code>";
+    items.push(`<li>Add indexers in Prowlarr (${link}) — Prowlarr syncs them to Sonarr &amp; Radarr automatically</li>`);
+  }
+  if (alertsNone) {
+    items.push(`<li><span class="muted">Optional tip:</span> configure Telegram or Webhook alerts in <code>secrets.env</code> for stuck-download notices &amp; delete codes</li>`);
+  }
+  setupEl.innerHTML = `<div class="card warning">
+    <div class="card-head">
+      <span class="tag warning">finish setup</span>
+      <span class="card-title">Complete these first-run steps (this card hides automatically once done)</span>
+    </div>
+    <ul class="checklist">${items.join("")}</ul>
+  </div>`;
+}
+
 async function refresh() {
   try {
-    const data = await (await fetch("/api/status")).json();
+    const [statusRes, checksRes] = await Promise.allSettled([
+      fetch("/api/status").then(r => r.ok ? r.json() : Promise.reject(new Error(r.statusText))),
+      fetch("/api/checks").then(r => r.ok ? r.json() : null),
+    ]);
+    if (statusRes.status !== "fulfilled") throw statusRes.reason;
+    const data = statusRes.value;
     LAST = data;
     renderServices(data.services);
     renderDiskLine(data.disk_free_gb, data.disk_guard_gb);
@@ -342,6 +410,9 @@ async function refresh() {
     renderWatch(data.watch);
     renderPlaying(data.now_playing);
     renderDisks(data.disks);
+    if (checksRes.status === "fulfilled" && checksRes.value) {
+      renderSetupAndCloud(checksRes.value);
+    }
     const speed = data.transfer && data.transfer.dl_speed_mbps
       ? ` · ↓ ${data.transfer.dl_speed_mbps} MB/s` : "";
     $("updated").textContent = `updated ${new Date().toLocaleTimeString()}${speed}`;

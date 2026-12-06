@@ -21,7 +21,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import checks, config, mcp_server, services, stack, watch as watch_mod
+from . import checks, config, downloads, mcp_server, services, stack, watch as watch_mod
 
 STATIC = Path(__file__).parent / "static"
 
@@ -51,14 +51,56 @@ app.router.routes.extend(_mcp_app.routes)
 
 
 @app.middleware("http")
-async def mcp_auth(request: Request, call_next):
-    if request.url.path.rstrip("/") == "/mcp":
+async def security_and_auth(request: Request, call_next):
+    settings = mcp_server.transport_security()
+    host = request.headers.get("host", "")
+    if not _host_allowed(host, settings.allowed_hosts):
+        return JSONResponse({"error": "Invalid Host header"}, status_code=421)
+
+    origin = request.headers.get("origin")
+    if origin and not _origin_allowed(origin, settings.allowed_origins):
+        return JSONResponse({"error": "Invalid Origin header"}, status_code=403)
+
+    is_mcp = request.url.path.rstrip("/") == "/mcp"
+    if is_mcp or not _is_loopback_host(host):
         if not config.MCP_TOKEN:
             return JSONResponse({"error": "MCP disabled: no MCP_TOKEN"}, status_code=503)
         sent = request.headers.get("authorization", "")
         if not hmac.compare_digest(sent.encode(), f"Bearer {config.MCP_TOKEN}".encode()):
             return JSONResponse({"error": "unauthorized"}, status_code=401)
     return await call_next(request)
+
+
+def _match_host_pattern(value: str, pattern: str) -> bool:
+    v = value.strip().lower()
+    p = pattern.strip().lower()
+    if not v or not p:
+        return False
+    if p.endswith(":*"):
+        base = p[:-2]
+        if v.startswith(base + ":"):
+            return v[len(base) + 1:].isdigit()
+        return False
+    return v == p
+
+
+def _is_loopback_host(host: str) -> bool:
+    return any(_match_host_pattern(host, p) for p in ("127.0.0.1", "127.0.0.1:*", "localhost", "localhost:*", "[::1]", "[::1]:*"))
+
+
+def _host_allowed(host: str, allowed_hosts: list[str]) -> bool:
+    if not host:
+        return False
+    return _is_loopback_host(host) or any(_match_host_pattern(host, p) for p in allowed_hosts)
+
+
+def _origin_allowed(origin: str, allowed_origins: list[str]) -> bool:
+    loopback_origins = (
+        "http://127.0.0.1", "http://127.0.0.1:*",
+        "http://localhost", "http://localhost:*",
+        "http://[::1]", "http://[::1]:*",
+    )
+    return any(_match_host_pattern(origin, p) for p in (*loopback_origins, *allowed_origins))
 
 
 @app.get("/")
@@ -69,19 +111,27 @@ async def index():
 @app.get("/api/status")
 async def status() -> dict[str, Any]:
     """Everything the page renders, in one call."""
-    data = dict(await services.gather_status())
     watch = await watch_mod.snapshot()
+    snap, view = await asyncio.gather(services.gather_status(), downloads.view(watch))
+    data = dict(snap)          # the snapshot is cached and shared: copy before changing it
     data["watch"] = watch
     try:
         data["disk_free_gb"] = await stack.disk_free_gb()
     except Exception:
         data["disk_free_gb"] = None
     data["disk_guard_gb"] = config.DISK_GUARD_GB
-    if watch.get("problems"):
-        data["problems"] = list(data.get("problems") or []) + list(watch["problems"])
-        order = {"error": 0, "warning": 1, "notice": 2, "info": 3}
-        data["problems"].sort(key=lambda p: order.get(p["severity"], 9))
+    data["problems"] = services.sort_problems(
+        list(data.get("problems") or []) + view.problems + list(watch.get("problems") or []))
+    # Each queue row gets its download's verdict (the same one status() and library() show).
+    verdicts = {d.key: d.verdict for d in view.downloads}
+    data["queue"] = [{**q, "verdict": verdicts.get(_download_key(q))} for q in data.get("queue") or []]
     return data
+
+
+def _download_key(row: dict[str, Any]) -> str:
+    """The downloads.Download key of one status-snapshot queue row."""
+    dl = row.get("download_id") or f"rec{row.get('id')}"
+    return f"{(row.get('service') or '').lower()}:{dl.lower()}"
 
 
 @app.get("/api/checks")

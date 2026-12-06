@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [full, core, full-vpn]
+        variant: [full, core, full-vpn, full-cloud, full-vpn-cloud]
     steps:
       - uses: actions/checkout@v4
       - name: Validate the compose files
@@ -50,6 +50,7 @@ jobs:
           cp compose/stack.env.example "$home/stack.env"
           : > "$home/secrets.env"
           : > "$home/vpn.env"
+          : > "$home/rclone.conf"
           {
             echo
             echo "MEDIA_ROOT=/tmp/media"
@@ -60,6 +61,18 @@ jobs:
                 echo "MEDIAHUB_STACK=full"
                 echo "MEDIAHUB_VPN=gluetun"
                 echo "VPN_SERVICE_PROVIDER=mullvad"
+                ;;
+              full-cloud)
+                echo "MEDIAHUB_STACK=full"
+                echo "MEDIAHUB_CLOUD=rclone"
+                echo "CLOUD_MOUNT_DIR=/tmp/media-mount"
+                ;;
+              full-vpn-cloud)
+                echo "MEDIAHUB_STACK=full"
+                echo "MEDIAHUB_VPN=gluetun"
+                echo "VPN_SERVICE_PROVIDER=mullvad"
+                echo "MEDIAHUB_CLOUD=rclone"
+                echo "CLOUD_MOUNT_DIR=/tmp/media-mount"
                 ;;
             esac
           } >> "$home/stack.env"

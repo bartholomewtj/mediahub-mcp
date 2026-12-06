@@ -70,6 +70,10 @@ PROWLARR_FLARE_INDEXERS = _names("PROWLARR_FLARE_INDEXERS")
 PLEX_URL = _url("PLEX_URL", "http://localhost:32400")
 PLEX_TOKEN = os.getenv("PLEX_TOKEN", "")
 
+# Optional: TypeSafe's Jev judges whether a release is the right title, episode and language
+# (app/jev.py). No key: the rules in app/health.py decide alone. secrets.env only.
+TYPESAFE_API_KEY = (os.getenv("TYPESAFE_API_KEY") or "").strip()
+
 QBIT_URL = _url("QBIT_URL", "http://localhost:8090")
 QBIT_USER = os.getenv("QBIT_USER", "")
 QBIT_PASS = os.getenv("QBIT_PASS", "")
@@ -136,6 +140,11 @@ REQUESTS_PATH = ROOT / "data" / "requests.json"
 
 # request()/grab() refuse when free space on the media disk would fall below this.
 DISK_GUARD_GB = float(os.getenv("DISK_GUARD_GB") or "50")
+# Optional local-disk path (set by compose/cloud.yml) so disk_free_gb() measures the real local
+# drive holding downloads and cache rather than the merged cloud mount's multi-TB free space.
+LOCAL_DISK_PATH = (os.getenv("LOCAL_DISK_PATH") or "").strip()
+# Optional sentinel file on the cloud remote (set by compose/cloud.yml) checked by checks.py.
+CLOUD_SENTINEL = (os.getenv("CLOUD_SENTINEL") or "").strip()
 REQUESTS_PER_HOUR = int(os.getenv("REQUESTS_PER_HOUR") or "5")
 AGENT_GRABS_PER_TARGET = int(os.getenv("AGENT_GRABS_PER_TARGET") or "2")
 
@@ -155,3 +164,17 @@ WEEKLY_PICKS = os.getenv("WEEKLY_PICKS") or "FRI 18:00"
 
 # Cleanup: never propose anything watched more recently than this.
 CLEANUP_MIN_DAYS = int(os.getenv("CLEANUP_MIN_DAYS") or "14")
+
+# Daily health check (health() tool, app/healthcheck.py). Thresholds, all on by default.
+# A request still idle (nothing queued, nothing imported) after this many hours.
+HEALTH_REQUEST_STALE_HOURS = float(os.getenv("HEALTH_REQUEST_STALE_HOURS") or "6")
+# The watch loop counts as dead when its last pass is older than this (with WATCH_ENABLED).
+HEALTH_WATCH_STALE_MINUTES = float(os.getenv("HEALTH_WATCH_STALE_MINUTES") or "30")
+# Monitored, aired, no file and nothing queued for longer than this.
+HEALTH_MISSING_HOURS = float(os.getenv("HEALTH_MISSING_HOURS") or "24")
+# Imported by Sonarr/Radarr longer ago than this, but Plex does not show the title.
+HEALTH_PLEX_LAG_HOURS = float(os.getenv("HEALTH_PLEX_LAG_HOURS") or "2")
+# Warn when Plex shows this many percent fewer movies/shows than Radarr/Sonarr hold files for.
+HEALTH_COUNT_MISMATCH_PCT = float(os.getenv("HEALTH_COUNT_MISMATCH_PCT") or "50")
+# Warn when free disk is within this many GB above DISK_GUARD_GB.
+HEALTH_DISK_MARGIN_GB = float(os.getenv("HEALTH_DISK_MARGIN_GB") or "20")

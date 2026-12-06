@@ -46,7 +46,7 @@ from urllib.parse import urlencode, urlparse
 import httpx
 from dotenv import dotenv_values
 
-from app import config
+from app import clients, config, jsonstore
 
 # ================================================================ config as code
 
@@ -264,6 +264,14 @@ def qbit_host() -> str:
     return "gluetun" if (os.getenv("MEDIAHUB_VPN") or "").strip().lower() == "gluetun" else "localhost"
 
 
+CLOUD_DISK_IO_TYPE = 2  # POSIX pread/pwrite; libtorrent 2 mmap corrupts writes through mergerfs
+
+
+def cloud_enabled() -> bool:
+    """True when the optional rclone + mergerfs cloud overlay is active (MEDIAHUB_CLOUD=rclone)."""
+    return (os.getenv("MEDIAHUB_CLOUD") or "").strip().lower() == "rclone"
+
+
 def arr_download_client(c: httpx.Client, app: str, check: bool) -> list[str]:
     """A qBittorrent download client if the app has none. An existing one is never changed."""
     base, h = _arr(app)
@@ -310,8 +318,7 @@ def _qbit_login(c: httpx.Client) -> None:
     r = c.post(f"{config.QBIT_URL}/api/v2/auth/login",
                data={"username": config.QBIT_USER, "password": config.QBIT_PASS},
                headers={"Referer": config.QBIT_URL})
-    # Success: 204 (qBittorrent 5.2+) or 200 "Ok." (older). Failure: 401/403, or 200 "Fails.".
-    ok = r.status_code == 204 or (r.status_code == 200 and r.text.strip() == "Ok.")
+    ok = clients.qbit_login_ok(r)  # 204 (5.2+) or 200 "Ok." (older); 401/403 or 200 "Fails." failed
     _QBIT_LOGIN_OK[c] = ok
     if not ok:
         raise RuntimeError(f"qBittorrent login refused (HTTP {r.status_code}): QBIT_USER/QBIT_PASS do not match")
@@ -333,8 +340,9 @@ def qbit_save_path(c: httpx.Client, check: bool) -> list[str]:
 
 
 def qbit_policy(c: httpx.Client, check: bool) -> list[str]:
-    """Content layout, speed caps and seeding limits from stack.env (QBIT_*). Seeding limits that
-    are already enabled keep their values; only a disabled one is switched on with the config value."""
+    """Content layout, speed caps and seeding limits from stack.env (QBIT_*), plus POSIX disk I/O
+    (`disk_io_type=2`) when the cloud overlay is enabled. Seeding limits that are already enabled
+    keep their values; only a disabled one is switched on with the config value."""
     _qbit_login(c)
     prefs = c.get(f"{config.QBIT_URL}/api/v2/app/preferences").json()
     drift: list[str] = []
@@ -353,6 +361,12 @@ def qbit_policy(c: httpx.Client, check: bool) -> list[str]:
     if not prefs.get("max_seeding_time_enabled"):
         drift.append(f"qbittorrent seeding time limit is off, want {config.QBIT_MAX_SEEDING_MINUTES} min")
         want.update(max_seeding_time_enabled=True, max_seeding_time=config.QBIT_MAX_SEEDING_MINUTES)
+    if cloud_enabled() and prefs.get("disk_io_type") != CLOUD_DISK_IO_TYPE:
+        drift.append(
+            f"qbittorrent disk_io_type is {prefs.get('disk_io_type')!r}, want {CLOUD_DISK_IO_TYPE} "
+            "(POSIX for cloud overlay; restart qbittorrent for this to take effect)"
+        )
+        want["disk_io_type"] = CLOUD_DISK_IO_TYPE
     if want and not check:
         c.post(f"{config.QBIT_URL}/api/v2/app/setPreferences",
                data={"json": json.dumps(want)},
@@ -569,22 +583,9 @@ def env_with(raw: bytes, updates: dict[str, str]) -> bytes:
 
 
 def write_atomic(path: Path, data: bytes) -> None:
-    """Write next to the target and rename over it, keeping the file mode."""
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    try:
-        mode = path.stat().st_mode & 0o777 if path.exists() else 0o600
-        with open(tmp, "wb") as f:
-            f.write(data)
-            f.flush()
-            os.fsync(f.fileno())
-        try:
-            os.chmod(tmp, mode)
-        except OSError:
-            pass  # some bind mounts (Docker Desktop) ignore modes
-        os.replace(tmp, path)
-    finally:
-        if tmp.exists():
-            tmp.unlink()
+    """Write next to the target and rename over it, keeping the file mode (a new file is 0600: these
+    hold secrets). The one implementation is app/jsonstore.py."""
+    jsonstore.write_atomic(path, data, new_mode=0o600)
 
 
 def qbit_pbkdf2(password: str, salt: bytes | None = None) -> str:

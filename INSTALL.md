@@ -799,7 +799,8 @@ say; Linux permission errors on `/config` or `/media` mean PUID/PGID or folder o
 ### 5.4 First run (full mode)
 
 Run these in order. qBittorrent must be stopped while `setup secrets` sets its password:
-it rewrites its own config when it exits.
+it rewrites its own config when it exits. (For repeat or manual runs, `compose/mh.sh init` /
+`.\compose\mh.ps1 init` runs start, secrets, wire, check and verify in one idempotent command.)
 
 ```bash
 compose/mh.sh stop qbittorrent
@@ -1065,6 +1066,23 @@ compose/mh.sh run --rm setup wire && compose/mh.sh run --rm setup check
 
 Check: no `FAIL`, no `DRIFT`.
 
+### 5.9 Optional cloud storage (rclone crypt + mergerfs)
+
+Skip this section unless the user asks for `MEDIAHUB_CLOUD=rclone` (full mode only).
+
+1. Create `<MEDIAHUB_HOME>/rclone.conf` interactively with `compose/scripts/setup-cloud.sh` (Linux) or
+   `.\compose\scripts\setup-cloud.ps1` (Windows). Tell the user to switch their Google Cloud OAuth
+   consent screen from **Testing** to **In production** (under Audience) so tokens do not expire
+   every 7 days; if a token ever expires later, refresh it safely without touching crypt keys via
+   `--reconnect` / `-Reconnect`.
+2. Set `MEDIAHUB_CLOUD=rclone` and `CLOUD_MOUNT_DIR` (an empty host folder outside `MEDIA_ROOT`) in
+   `stack.env` (`CLOUD_MOUNT_EXTRA_FLAGS` and `CLOUD_MOVER_EXTRA_FLAGS` are optional for non-Drive
+   remotes), then cycle the whole stack with `mh down` followed by `mh up -d` (never restart
+   `mediahub-cloud` alone).
+3. Apply cloud-safe Plex preferences once with `compose/scripts/plex-cloud-safe.sh` /
+   `.\compose\scripts\plex-cloud-safe.ps1`, and remind the user to create an offline Emergency
+   Recovery Kit (`compose/mh.sh recovery-kit create` / `.\compose\mh.ps1 recovery-kit create`).
+
 ---
 
 ## Phase 6: Indexers
@@ -1224,6 +1242,10 @@ so the same disk reads about 7% higher here than in 0.7 (100 GiB is 107 GB); tha
 or `DOWN` is real: read that service's logs (filtered) and fix it before going on. Core mode
 checks only MediaHub and the deep checks against the user's apps.
 
+For a combined read-only check (host containers, backups, secret file permissions on Linux,
+`/api/checks`, and wiring drift) with 1-line fix hints for any failure, run `compose/mh.sh doctor`
+(Windows: `.\compose\mh.ps1 doctor`).
+
 ### 8.2 The MCP answers
 
 No MCP client on this machine? You also must never read the token yourself, so use the built-in
@@ -1310,8 +1332,12 @@ Still to do: <add indexers in Prowlarr | claim Plex | Telegram token | install s
 Ask your agent things like "get me season 1 of <show>", "what's downloading?", "I need 50 GB back".
 
 Backups: <REPO>/compose/scripts/<backup.sh|backup.ps1> stops the stack for about a minute, saves
-every app's data to <MEDIAHUB_HOME>/backups/, and keeps the last 4. I suggest running it weekly;
-I can schedule that if you want.
+every app's data to <MEDIAHUB_HOME>/backups/, verifies each archive, and keeps the last 4 (add
+--offsite / -Offsite or BACKUP_OFFSITE=true when using cloud storage). Restore with
+compose/mh.sh restore / .\compose\mh.ps1 restore. Save an offline encrypted backup of your config
+and keys with compose/mh.sh recovery-kit create / .\compose\mh.ps1 recovery-kit create. I suggest
+running backups weekly; I can schedule that if you want.
+Diagnostics: compose/mh.sh doctor / .\compose\mh.ps1 doctor (read-only checks with 1-line fix hints).
 Updates: ask your agent to "update MediaHub" (it follows UPDATE.md).
 Remote access (phone, another computer): off. It is your choice and your risk; see docs/connect-remote.md.
 ```

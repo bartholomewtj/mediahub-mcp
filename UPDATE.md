@@ -24,8 +24,11 @@ Select-String -Path "$HOME\.mediahub\stack.env" -Pattern '^MEDIAHUB_(STACK|VPN)=
 
 ## 1. Back up first
 
-The backup stops the stack for about a minute and saves every volume (app databases, MediaHub's
-data and taste ledger) to `MEDIAHUB_HOME/backups/<stamp>/`. It keeps the newest 4.
+The backup stops the stack for about a minute, saves every volume (app databases, MediaHub's
+data and taste ledger) to `MEDIAHUB_HOME/backups/<stamp>/`, verifies every `.tgz` archive before
+pruning, and keeps the newest 4. (With `MEDIAHUB_CLOUD=rclone`, it auto-switches to hot backup if
+`mediahub-cloud` is unhealthy unless `--force`/`-Force` is passed; add `--offsite`/`-Offsite` or
+set `BACKUP_OFFSITE=true` to mirror verified archives off-site.)
 
 ```bash
 compose/scripts/backup.sh
@@ -193,7 +196,8 @@ Core mode: skip this step.
 ## 9. Verify and refresh the agents
 
 1. `compose/scripts/verify-stack.sh` / `.\compose\scripts\verify-stack.ps1` (without `--fresh`),
-   and the client-less MCP check `mh run --rm -T setup mcp-ping` (it must print `OK mcp status: ...`
+   `compose/mh.sh doctor` / `.\compose\mh.ps1 doctor` (read-only host + app + wiring check with
+   1-line fix hints), and the client-less MCP check `mh run --rm -T setup mcp-ping` (it must print `OK mcp status: ...`
    and `OK mcp rejects calls without the token`; the token is never shown), exactly as `INSTALL.md`
    Phase 8. Everything that passed before the update must pass now.
 2. The skill: if `~/.claude/skills/media` (or the other agents' copy) is a link to `skill/`, it is
@@ -231,20 +235,23 @@ git diff <target> <previous-tag> -- compose/stack.yml compose/vpn.yml | Select-S
    from the step 1 backup. **ASK THE USER**: the restore loses everything that app recorded
    since the backup (new titles, history).
 
-3. Restore each such volume (example: Sonarr; `<stamp>` is the folder from step 1):
+3. Restore each such volume with `compose/scripts/restore.sh` / `.\compose\scripts\restore.ps1`
+   (it validates every `.tgz` archive before stopping containers; add `--dry-run`/`-DryRun` first to
+   preview, or `--from-cloud`/`-FromCloud` to pull from off-site cloud backups; example: Sonarr,
+   where `<stamp>` is the folder from step 1):
 
 ```bash
-compose/mh.sh stop sonarr
-docker run --rm -v mediahub_sonarr-config:/dst -v "$HOME/.mediahub/backups/<stamp>:/src:ro" alpine:3.20 sh -c "rm -rf /dst/* && tar -xzf /src/mediahub_sonarr-config.tgz -C /dst"
+compose/mh.sh restore --dry-run --volume sonarr <stamp>
+compose/mh.sh restore --volume sonarr <stamp>
 ```
 
 ```powershell
-.\compose\mh.ps1 stop sonarr
-docker run --rm -v mediahub_sonarr-config:/dst -v "$HOME\.mediahub\backups\<stamp>:/src:ro" alpine:3.20 sh -c 'rm -rf /dst/* && tar -xzf /src/mediahub_sonarr-config.tgz -C /dst'
+.\compose\mh.ps1 restore -DryRun -Volume sonarr <stamp>
+.\compose\mh.ps1 restore -Volume sonarr <stamp>
 ```
 
-   Restore `mediahub_mediahub-data` the same way if the changelog says MediaHub's own data
-   format changed.
+   Restore `mediahub-data` (`--volume mediahub-data`) the same way if the changelog says MediaHub's
+   own data format changed.
 
 4. Start and check: `mh up -d --build`, then steps 8 and 9.
 5. Tell the user what was rolled back, what was restored from the backup, and what was lost.

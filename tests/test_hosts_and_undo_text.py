@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from starlette.requests import Request
 
-from app import config, mcp_server, tools
+from app import config, deletions, mcp_server
 
 BS = chr(92)
 
@@ -87,7 +87,7 @@ FILM = _row(title_name="Glass Orchard", app="radarr", tmdb_id=910002, folder="/m
 
 
 def steps(row):
-    return " ".join(tools._undo_steps(row, True, "2030-01-08"))
+    return " ".join(deletions._undo_steps(row, True, "2030-01-08"))
 
 
 @pytest.mark.parametrize("root, shown", [("C:/Media", "C:/Media"), (win("C:/Media"), "C:/Media"),
@@ -104,12 +104,12 @@ def test_windows_media_root_gets_backslashes_and_the_recorded_folder(monkeypatch
 def test_owner_output_is_unchanged(monkeypatch, log_dir):
     """His MEDIA_ROOT is C:/Media and his TV folder is Shows: the text matches what it said before."""
     monkeypatch.setattr(config, "MEDIA_ROOT_HOST", "C:/Media")
-    assert tools._undo_steps(SHOW, True, "2030-01-08")[:2] == [
+    assert deletions._undo_steps(SHOW, True, "2030-01-08")[:2] == [
         win("1. Before 2030-01-08, find the season files for Copper Valley in C:/Media/.recyclebin."),
         win("2. Move them back to C:/Media/Shows/Copper Valley/Season NN (one folder per season: 02).")]
     film = dict(FILM, folder="/media/Movies/Glass Orchard (2017)")
     (log_dir / "deletions.json").write_text(json.dumps([SHOW, film]), encoding="utf-8")
-    assert asyncio.run(tools.deleted())["undo"] == (
+    assert asyncio.run(deletions.history())["undo"] == (
         "Until the undo date the files are in " + win("C:/Media/.recyclebin/<title>") + ". Move that folder back into "
         + win("C:/Media/Shows") + " (or " + win("C:/Media/Movies") + "), then request the title again with the "
         "same seasons; Sonarr/Radarr pick up the files already on disk.")
@@ -123,7 +123,7 @@ def test_linux_media_root_gets_slashes(monkeypatch, log_dir):
     assert BS not in text
     assert "back to /srv/media/Films/<the movie's folder>" in steps(FILM)
     (log_dir / "deletions.json").write_text(json.dumps([dict(SHOW, folder="/media/TV/Copper Valley")]), encoding="utf-8")
-    undo = asyncio.run(tools.deleted())["undo"]
+    undo = asyncio.run(deletions.history())["undo"]
     assert "/srv/media/.recyclebin/<title>" in undo and "/srv/media/TV (or /srv/media/Movies)" in undo
     assert BS not in undo
 

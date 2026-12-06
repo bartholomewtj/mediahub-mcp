@@ -8,21 +8,27 @@ Contents:
 - the original pure helpers from ``watch.py`` (same names, same behaviour);
 - ``reject_reason``: hard rejects (protocol, junk, executables/archives,
   foreign language, hardcoded subs, implausible size);
-- ``track_record`` / ``score`` / ``rank_releases`` / ``pick_scored``: ranking
-  that discounts indexers whose grabs tend to fail;
+- ``track_record`` / ``score`` / ``judge_releases`` / ``rank_releases``: which releases pass, why the
+  others do not, and a ranking that discounts indexers whose grabs tend to fail;
+- ``slow_window``: how long a download has been crawling;
 - ``swarm_dead``: "nobody is seeding this" detector for a qBittorrent torrent.
 """
 
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Any
 
 GRACE = timedelta(minutes=30)
 STALL = timedelta(minutes=40)
 ALMOST_DONE = 80.0
 MIN_SEEDERS = 3
+MIN_SEEDERS_DEAD = 1         # replacing a dead download: anything alive beats it
+
+# A download whose average stays under this for this long is flagged (never swapped for it).
+SLOW_BYTES_PER_S = 100_000   # 0.1 MB/s
+SLOW_FOR = timedelta(hours=12)
 
 QUALITY_LADDER = [2160, 1080, 720, 480]
 
@@ -108,98 +114,34 @@ def health_score(seeders: int, leechers: int) -> int:
     return int(seeders) * 10 + int(leechers)
 
 
+def seeders_needed(current_seeders: int, current_dead: bool) -> int:
+    """The seeders a release needs: 1 to replace a dead download, 3 when there is no download to
+    replace (0 seeders, not dead), else at least 3 and twice the current download's."""
+    if current_dead:
+        return MIN_SEEDERS_DEAD
+    return max(MIN_SEEDERS, current_seeders * 2)
+
+
 def is_healthier(current_seeders: int, candidate_seeders: int, current_dead: bool) -> bool:
-    if candidate_seeders < MIN_SEEDERS:
-        return False
-    if current_dead or current_seeders <= 0:
-        return True
-    return candidate_seeders >= current_seeders * 2
+    return candidate_seeders >= seeders_needed(current_seeders, current_dead)
 
 
-def season_numbers(seasons: list[Any]) -> list[int] | None:
-    """Request-app seasons are objects with seasonNumber, or plain ints. None = all."""
-    if not seasons:
-        return None
-    out: list[int] = []
-    for s in seasons:
-        if isinstance(s, int):
-            out.append(s)
-        elif isinstance(s, dict) and s.get("seasonNumber") is not None:
-            out.append(int(s["seasonNumber"]))
-    return out or None
-
-
-def pick_release(
-    releases: list[dict[str, Any]],
-    *,
-    current_resolution: int | None,
-    current_seeders: int,
-    current_dead: bool,
-    current_title: str | None = None,
-) -> dict[str, Any] | None:
-    """Highest health score that passes junk / quality / seeder rules."""
-    best: dict[str, Any] | None = None
-    best_score = -1
-    current_title_l = (current_title or "").lower()
-    for rel in releases:
-        if (rel.get("protocol") or "").lower() != "torrent":
-            continue
-        title = rel.get("title") or ""
-        if current_title_l and title.lower() == current_title_l:
-            continue
-        if is_junk(title):
-            continue
-        seeders = int(rel.get("seeders") or 0)
-        leechers = int(rel.get("leechers") or 0)
-        if seeders <= 0:
-            continue
-        res = resolution_of(rel.get("quality"))
-        if not quality_allowed(current_resolution, res):
-            continue
-        if rel.get("rejected") and not cutoff_only(rel.get("rejections") or []):
-            continue
-        if not is_healthier(current_seeders, seeders, current_dead):
-            continue
-        score = health_score(seeders, leechers)
-        if score > best_score:
-            best = rel
-            best_score = score
-    return best
-
-
-def first_missing_episode(
-    episodes: list[dict[str, Any]],
-    *,
-    seasons: list[int] | None,
-    queued_ids: set[int],
-    now: datetime,
-) -> dict[str, Any] | None:
-    wanted = set(seasons) if seasons else None
-    found: list[dict[str, Any]] = []
-    for ep in episodes:
-        if not ep.get("monitored") or ep.get("hasFile"):
-            continue
-        eid = ep.get("id")
-        if eid in queued_ids:
-            continue
-        season = ep.get("seasonNumber")
-        if wanted is not None and season not in wanted:
-            continue
-        if season == 0 and (wanted is None or 0 not in wanted):
-            continue
-        air = ep.get("airDateUtc") or ep.get("airDate")
-        if air:
-            try:
-                when = datetime.fromisoformat(str(air).replace("Z", "+00:00"))
-                if when.tzinfo is None:
-                    when = when.replace(tzinfo=timezone.utc)
-                if when > now:
-                    continue
-            except ValueError:
-                pass
-        found.append(ep)
-    found.sort(key=lambda e: (e.get("seasonNumber") or 0, e.get("episodeNumber") or 0))
-    return found[0] if found else None
+def state_status(*, qbit_state: str | None, tracked_status: str | None,
+                 tracked_state: str | None) -> str | None:
+    """The part of classify_download that needs no clock: importing, done, paused, error or
+    waiting from the qBittorrent and Sonarr/Radarr states alone, else None (time decides)."""
+    if (tracked_state or "") in IMPORTING_STATES:
+        return "importing"
+    state = qbit_state or ""
+    if state in DONE_STATES:
+        return "done"
+    if state in PAUSE_STATES:
+        return "paused"
+    if state in ERROR_STATES or (tracked_status or "").lower() == "error":
+        return "error"
+    if state in WAIT_STATES:
+        return "waiting"
+    return None
 
 
 def classify_download(
@@ -215,17 +157,10 @@ def classify_download(
 ) -> str:
     """One of: importing, done, paused, waiting, grace, error, stalled,
     almost_done_stalled, progressing."""
-    if (tracked_state or "") in IMPORTING_STATES:
-        return "importing"
+    status = state_status(qbit_state=qbit_state, tracked_status=tracked_status, tracked_state=tracked_state)
+    if status:
+        return status
     state = qbit_state or ""
-    if state in DONE_STATES:
-        return "done"
-    if state in PAUSE_STATES:
-        return "paused"
-    if state in ERROR_STATES or (tracked_status or "").lower() == "error":
-        return "error"
-    if state in WAIT_STATES:
-        return "waiting"
 
     start = added_at or last_progress_at or now
     if now - start < GRACE:
@@ -335,8 +270,12 @@ def reject_reason(
     runtime_minutes: int | None,
     episode_count: int = 1,
     allow_foreign: bool = False,
+    language_sure: bool | None = None,
 ) -> str | None:
-    """First reason this release must never be force-grabbed, else None."""
+    """First reason this release must never be force-grabbed, else None.
+
+    language_sure: Jev's opinion (app/jev.py) when it is sure, else None. False rejects; True lifts the
+    rule about tags in the name, never the languages Sonarr/Radarr report."""
     if (release.get("protocol") or "").lower() != "torrent":
         return "not a torrent"
     title = release.get("title") or ""
@@ -344,9 +283,11 @@ def reject_reason(
         return "cam/telesync/screener"
     if _DANGEROUS_RE.search(title):
         return "archive or executable"
+    if language_sure is False:
+        return "wrong language (Jev)"
     if not allow_foreign:
         tagged = bool(_FOREIGN_RE.search(title)) and not _ENGLISH_RE.search(title)
-        if tagged or _foreign_by_languages(release):
+        if (tagged and language_sure is None) or _foreign_by_languages(release):
             return "foreign language"
         if _HARDSUB_RE.search(title):
             return "hardcoded subtitles"
@@ -423,7 +364,20 @@ def score(release: dict[str, Any], track: float) -> float:
     return float(health_score(seeders, leechers)) * (float(track) ** TRACK_EXPONENT)
 
 
-def rank_releases(
+def reject_kind(reason: str) -> str:
+    """The short name of a reject_reason, for the list of reasons the agent sees."""
+    return {"not a torrent": "protocol", "cam/telesync/screener": "junk", "archive or executable": "dangerous",
+            "foreign language": "language", "wrong language (Jev)": "language",
+            "hardcoded subtitles": "language"}.get(reason, "size")
+
+
+def only_tagged_foreign(item: dict[str, Any]) -> bool:
+    """True for a judge_releases reject whose one fault is a language tag in its name: the one rule a
+    sure opinion can lift."""
+    return item["why"] == [("language", "foreign language")] and not _foreign_by_languages(item["release"])
+
+
+def judge_releases(
     releases: list[dict[str, Any]],
     *,
     history_counts: dict[str, tuple[int, int]],
@@ -436,30 +390,46 @@ def rank_releases(
     prefer_full_season: bool = False,
     allow_foreign: bool = False,
     limit: int | None = None,
-) -> list[dict[str, Any]]:
-    """Every grab-worthy release, best first, wrapped with its score."""
+    opinions: dict[int, dict[str, bool]] | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(ranked, rejected). ranked: every grab-worthy release, best first, wrapped with its score.
+    rejected: {"release", "why"} for each of the others, in search order; why is [(kind, text), ...],
+    every rule it broke, in our own words (Sonarr/Radarr's own text stays in release["rejections"]).
+    opinions: what Jev is sure about, by id(release): {"title": bool, "episode": bool, "language": bool}.
+    A no rejects; a yes only matters for language (see reject_reason)."""
     current_title_l = (current_title or "").lower()
+    needed = seeders_needed(current_seeders, current_dead)
     ranked: list[dict[str, Any]] = []
+    rejected: list[dict[str, Any]] = []
     for rel in releases:
-        title = rel.get("title") or ""
-        if current_title_l and title.lower() == current_title_l:
-            continue
-        if reject_reason(
+        why: list[tuple[str, str]] = []
+        sure = (opinions or {}).get(id(rel)) or {}
+        if sure.get("title") is False:
+            why.append(("title", "another title (Jev)"))
+        if sure.get("episode") is False:
+            why.append(("episode", "another episode or season (Jev)"))
+        if current_title_l and (rel.get("title") or "").lower() == current_title_l:
+            why.append(("same_title", "it is the current download"))
+        hard = reject_reason(
             rel,
             runtime_minutes=runtime_minutes,
             episode_count=episode_count,
             allow_foreign=allow_foreign,
-        ):
-            continue
+            language_sure=sure.get("language"),
+        )
+        if hard:
+            why.append((reject_kind(hard), hard))
         seeders = int(rel.get("seeders") or 0)
-        if seeders <= 0:
-            continue
+        if seeders < needed:
+            why.append(("seeders", f"{max(0, seeders)}, needs {needed}"))
         res = resolution_of(rel.get("quality"))
         if not quality_allowed(current_resolution, res):
-            continue
+            why.append(("quality", "unknown resolution" if res is None
+                        else f"{res}p is more than one step below the current {current_resolution}p"))
         if rel.get("rejected") and not cutoff_only(rel.get("rejections") or []):
-            continue
-        if not is_healthier(current_seeders, seeders, current_dead):
+            why.append(("arr", "Sonarr/Radarr rejected it"))
+        if why:
+            rejected.append({"release": rel, "why": why})
             continue
         track = track_record(history_counts, rel.get("indexer"))
         size = rel.get("size")
@@ -476,20 +446,42 @@ def rank_releases(
             "full_season": bool(rel.get("fullSeason")),
         })
 
-    # Stable sort: equal keys keep search order, like pick_release's first-wins.
+    # Stable sort: equal keys keep search order (first wins).
     if prefer_full_season:
         ranked.sort(key=lambda r: (not r["full_season"], -r["score"]))
     else:
         ranked.sort(key=lambda r: -r["score"])
     if limit is not None:
         ranked = ranked[: max(0, int(limit))]
-    return ranked
+    return ranked, rejected
 
 
-def pick_scored(releases: list[dict[str, Any]], **kwargs: Any) -> dict[str, Any] | None:
-    """Top of ``rank_releases`` (same keyword arguments), or None."""
-    ranked = rank_releases(releases, **kwargs)
-    return ranked[0]["release"] if ranked else None
+def rank_releases(releases: list[dict[str, Any]], **kw: Any) -> list[dict[str, Any]]:
+    """Only the ranked half of judge_releases."""
+    return judge_releases(releases, **kw)[0]
+
+
+# --------------------------------------------------------------------------
+# crawling downloads
+# --------------------------------------------------------------------------
+
+def slow_window(since: float | None, since_bytes: int, *, now_ts: float, downloaded: int,
+                idle_s: float = 0) -> tuple[float, int, float | None]:
+    """(since, since_bytes, average) of a download that is moving: the start of the stretch in which
+    its average stayed under SLOW_BYTES_PER_S, and that average once the stretch is SLOW_FOR long
+    (else None). A faster average starts a new stretch now, so a short burst does not hide a crawl
+    and a fast start does not delay noticing one. idle_s: time nobody was watching (the stack was
+    off), which does not count."""
+    if since is None or downloaded < since_bytes:
+        return now_ts, downloaded, None
+    since = min(now_ts, since + max(0.0, idle_s))
+    elapsed = now_ts - since
+    if elapsed <= 0:
+        return since, since_bytes, None
+    average = (downloaded - since_bytes) / elapsed
+    if average >= SLOW_BYTES_PER_S:
+        return now_ts, downloaded, None
+    return since, since_bytes, average if elapsed >= SLOW_FOR.total_seconds() else None
 
 
 # --------------------------------------------------------------------------

@@ -439,6 +439,7 @@ def stack_config(monkeypatch, tmp_path):
                         "QBIT_MAX_RATIO": 2.0, "QBIT_MAX_SEEDING_MINUTES": 10080}.items():
         monkeypatch.setattr(config, name, value)
     monkeypatch.delenv("MEDIAHUB_VPN", raising=False)
+    monkeypatch.delenv("MEDIAHUB_CLOUD", raising=False)
     monkeypatch.setattr(setup, "_media_mounted", lambda: False)
     made = []
     monkeypatch.setattr(setup, "_mkdir", made.append)
@@ -587,6 +588,46 @@ def test_qbit_policy_leaves_enabled_seeding_limits_alone(stack_config):
         "torrent_content_layout": "Subfolder", "dl_limit": 2048000,
         "max_seeding_time_enabled": True, "max_seeding_time": 10080}]
     assert q["max_ratio"] == 5.0 and q["max_ratio_enabled"] is True  # untouched
+
+
+def test_qbit_policy_cloud_requires_posix_disk_io_and_notes_restart(stack_config, capsys, monkeypatch):
+    monkeypatch.setenv("MEDIAHUB_CLOUD", "rclone")
+    stack = FakeStack(fresh=False)
+    stack.s["qbit"]["disk_io_type"] = 0  # libtorrent 2 default (mmap)
+
+    # check mode: reports drift with restart guidance and writes nothing
+    rc, lines = _wire(stack, True, capsys)
+    assert rc == 1 and stack.prefs_posts == []
+    drift_lines = [l for l in lines if l.startswith("DRIFT ")]
+    assert len(drift_lines) == 1
+    assert "disk_io_type" in drift_lines[0] and "want 2" in drift_lines[0]
+    assert "restart qbittorrent" in drift_lines[0].lower()
+
+    # wire mode: sets disk_io_type=2 and reminds the operator to restart qbittorrent
+    rc, lines = _wire(stack, False, capsys)
+    assert rc == 0 and stack.prefs_posts == [{"disk_io_type": 2}]
+    fixed_lines = [l for l in lines if l.startswith("FIXED ")]
+    assert len(fixed_lines) == 1 and "restart qbittorrent" in fixed_lines[0].lower()
+    assert stack.s["qbit"]["disk_io_type"] == 2
+
+    # second run: compliant, no drift, no writes
+    rc, lines = _wire(stack, True, capsys)
+    assert rc == 0 and all(l.startswith("OK   ") for l in lines)
+    assert len(stack.prefs_posts) == 1
+
+
+@pytest.mark.parametrize("cloud_val", [None, "", "none"])
+def test_qbit_policy_without_cloud_leaves_disk_io_type_alone(stack_config, monkeypatch, cloud_val):
+    if cloud_val is None:
+        monkeypatch.delenv("MEDIAHUB_CLOUD", raising=False)
+    else:
+        monkeypatch.setenv("MEDIAHUB_CLOUD", cloud_val)
+    stack = FakeStack(fresh=False)
+    stack.s["qbit"]["disk_io_type"] = 0
+    with httpx.Client(transport=httpx.MockTransport(stack.handler)) as c:
+        assert setup.qbit_policy(c, True) == []
+        assert setup.qbit_policy(c, False) == []
+    assert stack.prefs_posts == [] and stack.s["qbit"]["disk_io_type"] == 0
 
 
 def test_wire_vpn_points_download_clients_at_gluetun(stack_config, capsys, monkeypatch):

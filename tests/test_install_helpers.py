@@ -32,7 +32,7 @@ def test_allowed_tools_is_every_registered_tool_in_registration_order():
     names = [t.name for t in asyncio.run(mcp_server.mcp.list_tools())]
     got = setup_tools.allowed_tools()
     assert got == ",".join(f"mcp__mediahub__{n}" for n in names)
-    assert len(names) == len(set(names)) == 19
+    assert len(names) == len(set(names)) == 20
     assert " " not in got and not got.endswith(",")
 
 
