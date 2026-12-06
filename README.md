@@ -1,5 +1,7 @@
 # MediaHub
 
+[![MediaHub MCP server](https://glama.ai/mcp/servers/bartholomewtj/mediahub-mcp/badges/score.svg)](https://glama.ai/mcp/servers/bartholomewtj/mediahub-mcp)
+
 A home media stack you run by talking to an agent. One MCP server is the only
 interface: request a show, see what's downloading, fix a stuck torrent, get
 recommendations, free disk space, all by asking Claude Code, Codex, or a chat bot
