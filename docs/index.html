@@ -3,26 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MediaHub — Interactive Architecture Guide</title>
-<meta name="description" content="Interactive visual explainer of how MediaHub connects AI agents, Docker media apps, a self-healing watch loop, and optional encrypted cloud storage.">
+<title>MediaHub — How It Works</title>
+<meta name="description" content="Interactive guide to how MediaHub connects an AI agent, Docker media apps, a 2-minute recovery loop, and optional encrypted cloud storage.">
 <style>
 :root {
   color-scheme: light dark;
-  --bg-fg: var(--foreground, light-dark(#181b22, #f1f3f8));
-  --bg-mut: var(--muted-foreground, light-dark(#525d73, #9aa5ba));
-  --bg-card: var(--card, light-dark(#ffffff, #1a1f29));
-  --bg-sec: var(--secondary, light-dark(#f3f5f9, #232936));
-  --bg-code: var(--code-background, light-dark(#edf1f7, #131720));
-  --bg-line: var(--border, light-dark(#dce2ec, #2f3749));
-  --c-ok: var(--success, light-dark(#15803d, #4ade80));
-  --c-warn: var(--warning, light-dark(#b45309, #fbbf24));
-  --c-bad: var(--destructive, light-dark(#dc2626, #f87171));
-  --ch1: var(--chart-1, light-dark(#7c3aed, #c084fc));
-  --ch2: var(--chart-2, light-dark(#0284c7, #38bdf8));
-  --ch3: var(--chart-3, light-dark(#16a34a, #4ade80));
-  --ch4: var(--chart-4, light-dark(#d97706, #fbbf24));
-  --ch5: var(--chart-5, light-dark(#db2777, #f472b6));
-  --ch6: var(--chart-6, light-dark(#0d9488, #2dd4bf));
+  --fg: var(--foreground, light-dark(#181b22, #f1f3f8));
+  --mut: var(--muted-foreground, light-dark(#556070, #9aa5ba));
+  --card-bg: var(--card, light-dark(#ffffff, #1a1f29));
+  --sec-bg: var(--secondary, light-dark(#f3f5f9, #232936));
+  --code-bg: var(--code-background, light-dark(#edf1f7, #131720));
+  --line: var(--border, light-dark(#dce2ec, #2f3749));
+  --ok: var(--success, light-dark(#15803d, #4ade80));
+  --warn: var(--warning, light-dark(#b45309, #fbbf24));
+  --bad: var(--destructive, light-dark(#dc2626, #f87171));
+  --c1: var(--chart-1, light-dark(#6d28d9, #a78bfa));
+  --c2: var(--chart-2, light-dark(#0284c7, #38bdf8));
+  --c3: var(--chart-3, light-dark(#16a34a, #4ade80));
+  --c4: var(--chart-4, light-dark(#d97706, #fbbf24));
+  --c5: var(--chart-5, light-dark(#db2777, #f472b6));
   --rad: var(--radius, 10px);
   --sans: var(--font-sans, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif);
   --mono: var(--font-mono, "Cascadia Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
@@ -34,14 +33,15 @@
 html, body { margin: 0; padding: 0; }
 body {
   font: 14px/1.5 var(--sans);
-  color: var(--bg-fg);
+  color: var(--fg);
   -webkit-font-smoothing: antialiased;
 }
 html.standalone body {
-  padding: 24px 16px 56px;
+  background: light-dark(#f6f7f9, #11151c);
+  padding: 28px 16px 56px;
 }
 html.standalone .wrap {
-  max-width: 920px;
+  max-width: 840px;
   margin: 0 auto;
 }
 
@@ -57,7 +57,7 @@ html.standalone .wrap {
 .hdr {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 .hdr-top {
   display: flex;
@@ -66,18 +66,6 @@ html.standalone .wrap {
   gap: 8px;
   flex-wrap: wrap;
 }
-.hdr-title {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-.hdr-bar {
-  width: 4px;
-  height: 18px;
-  border-radius: 2px;
-  background: var(--ch1);
-  flex-shrink: 0;
-}
 h1 {
   margin: 0;
   font-size: 18px;
@@ -85,94 +73,37 @@ h1 {
   letter-spacing: -0.015em;
   line-height: 1.25;
 }
-.hdr-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.pill-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font: 600 11px/1 var(--mono);
-  padding: 5px 9px;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--c-ok) 15%, transparent);
-  color: color-mix(in oklab, var(--c-ok) 78%, var(--bg-fg));
-  border: 1px solid color-mix(in oklab, var(--c-ok) 32%, transparent);
-}
-.pulse-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--c-ok);
-  animation: pulseDot 2.2s ease-in-out infinite;
-}
-@keyframes pulseDot {
-  0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.45); opacity: 0.45; }
+.sub {
+  margin: 0;
+  color: var(--mut);
+  font-size: 13px;
 }
 .standalone-only { display: none; }
 html.standalone .standalone-only { display: inline-flex; }
+.hdr-links {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .nav-btn {
   appearance: none;
   text-decoration: none;
-  border: 1px solid var(--bg-line);
-  background: var(--bg-card);
-  color: var(--bg-fg);
-  font: 600 11px/1 var(--sans);
-  padding: 5px 9px;
+  border: 1px solid var(--line);
+  background: var(--card-bg);
+  color: var(--fg);
+  font: 600 11.5px/1 var(--sans);
+  padding: 6px 10px;
   border-radius: 999px;
   cursor: pointer;
   align-items: center;
   gap: 4px;
 }
-.nav-btn:hover { border-color: var(--ch1); }
-.sub {
-  margin: 0;
-  color: var(--bg-mut);
-  font-size: 13px;
-}
+.nav-btn:hover { border-color: var(--c1); }
 
-/* Key Highlights Strip */
-.kpis {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
-@media (max-width: 560px) {
-  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-.kpi {
-  background: var(--bg-card);
-  border: 1px solid var(--bg-line);
-  border-radius: var(--rad);
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.kpi-v {
-  font: 700 16px/1.2 var(--mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--bg-fg);
-}
-.kpi-l {
-  font-size: 11px;
-  color: var(--bg-mut);
-  line-height: 1.25;
-}
-.kpi-s {
-  font-size: 11px;
-  font-weight: 600;
-  color: color-mix(in oklab, var(--ch2) 72%, var(--bg-fg));
-}
-
-/* Section cards */
+/* Panels */
 .panel {
-  background: var(--bg-card);
-  border: 1px solid var(--bg-line);
+  background: var(--card-bg);
+  border: 1px solid var(--line);
   border-radius: var(--rad);
   padding: 16px;
   display: flex;
@@ -182,29 +113,122 @@ html.standalone .standalone-only { display: inline-flex; }
 }
 .panel-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
 }
-.panel-kicker {
-  font: 700 11px/1.2 var(--sans);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--bg-mut);
-}
 .panel-title {
-  margin: 2px 0 0;
+  margin: 0;
   font-size: 15px;
   font-weight: 650;
   line-height: 1.3;
 }
-.hint {
-  font-size: 11.5px;
-  color: var(--bg-mut);
+.panel-sub {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--mut);
 }
 
-/* Scenario selector buttons */
+/* User perspective & benefits explainer */
+.explainer-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 600px) { .explainer-grid { grid-template-columns: 1fr; } }
+.exp-col {
+  background: var(--sec-bg);
+  border: 1px solid var(--line);
+  border-radius: calc(var(--rad) - 2px);
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.exp-hd {
+  font: 700 10.5px/1.2 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--mut);
+}
+.exp-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.exp-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.42;
+  color: var(--mut);
+}
+.exp-list li b { color: var(--fg); }
+.exp-num {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--c1) 16%, var(--card-bg));
+  border: 1px solid color-mix(in oklab, var(--c1) 45%, transparent);
+  color: var(--fg);
+  font: 700 10.5px/16px var(--mono);
+  text-align: center;
+  margin-top: 1px;
+}
+.exp-chk {
+  flex-shrink: 0;
+  color: var(--c2);
+  font: 700 12.5px/1.35 var(--mono);
+}
+.prompt-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in oklab, var(--line) 70%, transparent);
+}
+.prompt-pill {
+  font: 500 11px/1.2 var(--mono);
+  color: var(--fg);
+  background: var(--card-bg);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 8px;
+}
+
+/* View mode toggle (Simple / All containers) */
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--sec-bg);
+  padding: 2px;
+  gap: 2px;
+}
+.seg button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--mut);
+  font: 600 11.5px/1 var(--sans);
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.seg button[aria-pressed="true"] {
+  background: var(--card-bg);
+  color: var(--fg);
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--fg) 10%, transparent);
+}
+
+/* Scenario selector */
 .scenarios {
   display: flex;
   flex-wrap: wrap;
@@ -212,25 +236,22 @@ html.standalone .standalone-only { display: inline-flex; }
 }
 .sc-btn {
   appearance: none;
-  border: 1px solid var(--bg-line);
-  background: var(--bg-sec);
-  color: var(--bg-fg);
-  font: 600 11.5px/1.2 var(--sans);
-  padding: 5px 9px;
+  border: 1px solid var(--line);
+  background: var(--sec-bg);
+  color: var(--fg);
+  font: 600 12px/1.2 var(--sans);
+  padding: 6px 10px;
   border-radius: 999px;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  transition: background 0.15s, border-color 0.15s;
 }
-.sc-btn:hover {
-  border-color: color-mix(in oklab, var(--ch1) 55%, var(--bg-line));
-}
+.sc-btn:hover { border-color: color-mix(in oklab, var(--c1) 55%, var(--line)); }
 .sc-btn[aria-pressed="true"] {
-  background: color-mix(in oklab, var(--ch1) 18%, var(--bg-card));
-  border-color: var(--ch1);
-  color: var(--bg-fg);
+  background: color-mix(in oklab, var(--c1) 16%, var(--card-bg));
+  border-color: var(--c1);
 }
 .sc-dot {
   width: 7px;
@@ -239,48 +260,44 @@ html.standalone .standalone-only { display: inline-flex; }
   flex-shrink: 0;
 }
 
-/* Interactive Architecture SVG Stage */
+/* Diagram Stage */
 .stage-wrap {
-  position: relative;
-  border: 1px solid var(--bg-line);
+  border: 1px solid var(--line);
   border-radius: calc(var(--rad) - 2px);
-  background: color-mix(in oklab, var(--bg-sec) 55%, var(--bg-card));
+  background: color-mix(in oklab, var(--sec-bg) 55%, var(--card-bg));
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 6px;
+  padding: 8px;
 }
 svg.arch {
   display: block;
   width: 100%;
-  min-width: 560px;
-  height: 365px;
+  min-width: 540px;
   user-select: none;
 }
-@media (max-width: 540px) {
-  svg.arch { height: 300px; }
-}
-.zone-bg {
-  fill: color-mix(in oklab, var(--bg-card) 72%, transparent);
-  stroke: var(--bg-line);
-  stroke-width: 1;
+svg.arch.simple-svg { height: 224px; }
+svg.arch.detail-svg { height: 326px; }
+svg.arch.hidden { display: none; }
+.cloud-band {
+  fill: color-mix(in oklab, var(--c2) 5%, transparent);
+  stroke: color-mix(in oklab, var(--c2) 32%, var(--line));
+  stroke-width: 1.2;
   stroke-dasharray: 4 3;
 }
-.zone-lbl {
-  font: 700 9.5px/1 var(--sans);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  fill: var(--bg-mut);
-}
+
 .edge {
   fill: none;
-  stroke: color-mix(in oklab, var(--bg-mut) 38%, transparent);
+  stroke: color-mix(in oklab, var(--mut) 34%, transparent);
   stroke-width: 1.8;
   stroke-linecap: round;
-  transition: stroke 0.25s, stroke-width 0.25s, opacity 0.25s;
+  transition: stroke 0.2s, stroke-width 0.2s, opacity 0.2s;
 }
-.edge.dim { opacity: 0.42; }
+.edge.aux { opacity: 0; }
+.edge.dim { opacity: 0.35; }
+.edge.aux.dim { opacity: 0; }
 .edge.active {
-  stroke: var(--flow-color, var(--ch1));
+  opacity: 1;
+  stroke: var(--flow-color, var(--c1));
   stroke-width: 2.8;
   stroke-dasharray: 6 5;
   animation: dashFlow 0.9s linear infinite;
@@ -290,58 +307,68 @@ svg.arch {
 }
 .node-g {
   cursor: pointer;
-  transition: opacity 0.25s;
+  transition: opacity 0.2s;
 }
-.node-g.dim { opacity: 0.74; }
+.node-g.dim { opacity: 0.62; }
 .node-box {
-  fill: var(--bg-card);
-  stroke: var(--bg-line);
+  fill: var(--card-bg);
+  stroke: var(--line);
   stroke-width: 1.4;
-  rx: 8;
-  ry: 8;
+  rx: 9;
+  ry: 9;
   transition: stroke 0.2s, stroke-width 0.2s, fill 0.2s;
 }
 .node-g:hover .node-box {
-  stroke: var(--ch2);
+  stroke: var(--c2);
   stroke-width: 2;
 }
 .node-g.selected .node-box {
-  stroke: var(--ch1);
+  stroke: var(--c1);
   stroke-width: 2.4;
-  fill: color-mix(in oklab, var(--ch1) 10%, var(--bg-card));
+  fill: color-mix(in oklab, var(--c1) 9%, var(--card-bg));
 }
 .node-g.lit .node-box {
-  stroke: var(--flow-color, var(--ch2));
+  stroke: var(--flow-color, var(--c2));
   stroke-width: 2.4;
-  fill: color-mix(in oklab, var(--flow-color, var(--ch2)) 14%, var(--bg-card));
+  fill: color-mix(in oklab, var(--flow-color, var(--c2)) 12%, var(--card-bg));
 }
 .node-accent { rx: 3; ry: 3; }
 .node-t {
-  font: 700 11px/1 var(--sans);
-  fill: var(--bg-fg);
+  font: 700 12.5px/1 var(--sans);
+  fill: var(--fg);
 }
 .node-s {
-  font: 500 9.2px/1 var(--sans);
-  fill: var(--bg-mut);
+  font: 500 10.5px/1 var(--sans);
+  fill: var(--mut);
 }
-.node-port {
-  font: 600 8.5px/1 var(--mono);
-  fill: var(--bg-mut);
+.detail-svg .node-t { font-size: 11px; }
+.detail-svg .node-s { font-size: 9.5px; }
+.node-hint {
+  font: 600 15px/1 var(--sans);
+  fill: var(--mut);
+  opacity: 0.5;
 }
-.packet-glow {
-  filter: drop-shadow(0 0 4px var(--flow-color, var(--ch1)));
+.node-g:hover .node-hint,
+.node-g.selected .node-hint { opacity: 1; fill: var(--c1); }
+.zone-lbl {
+  font: 700 9.5px/1 var(--sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  fill: var(--mut);
+  opacity: 0.8;
 }
+.packet-glow { filter: drop-shadow(0 0 4px var(--flow-color, var(--c1))); }
 
-/* Narration Bar */
+/* Step walkthrough bar */
 .narr {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   padding: 10px 12px;
   border-radius: calc(var(--rad) - 2px);
-  background: var(--bg-sec);
-  border: 1px solid var(--bg-line);
+  background: var(--sec-bg);
+  border: 1px solid var(--line);
   flex-wrap: wrap;
 }
 .narr-copy {
@@ -349,18 +376,18 @@ svg.arch {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
 .narr-step {
   font: 700 11px/1.2 var(--mono);
-  color: color-mix(in oklab, var(--ch1) 80%, var(--bg-fg));
+  color: color-mix(in oklab, var(--c1) 82%, var(--fg));
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 .narr-text {
   font-size: 13px;
-  line-height: 1.4;
-  color: var(--bg-fg);
+  line-height: 1.42;
+  color: var(--fg);
 }
 .narr-ctrl {
   display: flex;
@@ -370,15 +397,15 @@ svg.arch {
 }
 .icon-btn {
   appearance: none;
-  border: 1px solid var(--bg-line);
-  background: var(--bg-card);
-  color: var(--bg-fg);
+  border: 1px solid var(--line);
+  background: var(--card-bg);
+  color: var(--fg);
   font: 600 11.5px/1 var(--sans);
-  padding: 6px 9px;
+  padding: 6px 10px;
   border-radius: 6px;
   cursor: pointer;
 }
-.icon-btn:hover { border-color: var(--ch1); }
+.icon-btn:hover { border-color: var(--c1); }
 .step-dots {
   display: flex;
   gap: 4px;
@@ -388,175 +415,164 @@ svg.arch {
   height: 4px;
   flex: 1;
   border-radius: 99px;
-  background: var(--bg-line);
+  background: var(--line);
   cursor: pointer;
   transition: background 0.2s;
 }
 
-/* Clicked Node Inspector */
+/* Click-to-inspect drawer (collapsed prompt until a block is clicked) */
+.insp-prompt {
+  font-size: 12px;
+  color: var(--mut);
+  padding: 2px 2px 0;
+}
 .inspector {
-  border: 1px solid color-mix(in oklab, var(--ch1) 35%, var(--bg-line));
-  background: color-mix(in oklab, var(--ch1) 5%, var(--bg-card));
+  border: 1px solid color-mix(in oklab, var(--c1) 38%, var(--line));
+  background: color-mix(in oklab, var(--c1) 4%, var(--card-bg));
   border-radius: calc(var(--rad) - 2px);
   padding: 12px 14px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 9px;
 }
+.inspector.hidden, .insp-prompt.hidden { display: none; }
 .insp-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
 }
 .insp-name {
   font-size: 14px;
   font-weight: 700;
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
-.tag {
-  display: inline-block;
-  font: 600 10.5px/1.3 var(--mono);
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--bg-sec);
-  border: 1px solid var(--bg-line);
-  color: var(--bg-mut);
+.close-btn {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--card-bg);
+  color: var(--mut);
+  font: 600 11px/1 var(--sans);
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
 }
-.tag.ok {
-  background: color-mix(in oklab, var(--c-ok) 15%, transparent);
-  border-color: color-mix(in oklab, var(--c-ok) 35%, transparent);
-  color: color-mix(in oklab, var(--c-ok) 75%, var(--bg-fg));
-}
-.tag.warn {
-  background: color-mix(in oklab, var(--c-warn) 16%, transparent);
-  border-color: color-mix(in oklab, var(--c-warn) 38%, transparent);
-  color: color-mix(in oklab, var(--c-warn) 72%, var(--bg-fg));
-}
-.analogy {
-  font-size: 13px;
-  color: var(--bg-fg);
+.close-btn:hover { color: var(--fg); border-color: var(--c1); }
+.insp-desc {
   margin: 0;
+  font-size: 13px;
+  color: var(--fg);
+  line-height: 1.45;
 }
-.analogy b { color: color-mix(in oklab, var(--ch1) 75%, var(--bg-fg)); }
+.sub-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+@media (max-width: 560px) { .sub-list { grid-template-columns: 1fr; } }
+.sub-item {
+  background: var(--sec-bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px 9px;
+  font-size: 12px;
+}
+.sub-item b { display: block; font-size: 12px; color: var(--fg); }
+.sub-item span { color: var(--mut); font-size: 11.5px; }
 
-/* Technical Dropdowns */
-details.tech {
-  border: 1px solid var(--bg-line);
+/* Collapsible menus (<details>) */
+details.menu {
+  border: 1px solid var(--line);
   border-radius: calc(var(--rad) - 2px);
-  background: var(--bg-card);
+  background: var(--card-bg);
   overflow: hidden;
 }
-details.tech summary {
+details.menu summary {
   list-style: none;
   cursor: pointer;
-  padding: 9px 12px;
+  padding: 10px 12px;
   font: 600 12.5px/1.3 var(--sans);
-  color: var(--bg-fg);
+  color: var(--fg);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background: color-mix(in oklab, var(--bg-sec) 65%, var(--bg-card));
+  background: color-mix(in oklab, var(--sec-bg) 65%, var(--card-bg));
 }
-details.tech summary::-webkit-details-marker { display: none; }
-details.tech summary:hover { background: var(--bg-sec); }
-.sum-left {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-.tech-pill {
-  font: 700 10px/1.2 var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: color-mix(in oklab, var(--ch2) 16%, transparent);
-  color: color-mix(in oklab, var(--ch2) 78%, var(--bg-fg));
-  flex-shrink: 0;
-}
+details.menu summary::-webkit-details-marker { display: none; }
+details.menu summary:hover { background: var(--sec-bg); }
 .chev {
   width: 7px;
   height: 7px;
-  border-right: 1.8px solid var(--bg-mut);
-  border-bottom: 1.8px solid var(--bg-mut);
+  border-right: 1.8px solid var(--mut);
+  border-bottom: 1.8px solid var(--mut);
   transform: rotate(45deg);
   transition: transform 0.2s;
   flex-shrink: 0;
   margin-right: 2px;
 }
-details.tech[open] > summary .chev { transform: rotate(225deg); }
-.tech-body {
-  padding: 11px 12px;
+details.menu[open] > summary .chev { transform: rotate(225deg); }
+.menu-body {
+  padding: 12px;
   font-size: 12.5px;
   line-height: 1.5;
-  color: var(--bg-mut);
-  border-top: 1px solid var(--bg-line);
+  color: var(--mut);
+  border-top: 1px solid var(--line);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
-.tech-body p { margin: 0; }
-.tech-body b, .tech-body strong { color: var(--bg-fg); }
-.tech-body code, .life-explain code, .bar-leg code, .disk-hd code, .slot code, .sum-left code, .kpi-l code, .g-lbl code {
+.menu-body p { margin: 0; }
+.menu-body strong, .menu-body b { color: var(--fg); }
+
+code {
   font: 11.5px/1.35 var(--mono);
-  background: var(--bg-code);
-  color: var(--bg-fg);
+  background: var(--code-bg);
+  color: var(--fg);
   padding: 1px 4px;
   border-radius: 4px;
   overflow-wrap: anywhere;
 }
-.tech-grid {
+
+.kv-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
-@media (max-width: 560px) {
-  .tech-grid { grid-template-columns: 1fr; }
-}
+@media (max-width: 560px) { .kv-grid { grid-template-columns: 1fr; } }
 .kv {
-  background: var(--bg-sec);
-  border: 1px solid var(--bg-line);
+  background: var(--sec-bg);
+  border: 1px solid var(--line);
   border-radius: 6px;
-  padding: 7px 9px;
+  padding: 8px 10px;
 }
 .kv-k {
-  font: 700 10px/1.2 var(--mono);
+  font: 700 10.5px/1.2 var(--mono);
   text-transform: uppercase;
-  color: var(--bg-mut);
+  color: var(--mut);
 }
 .kv-v {
   font-size: 12px;
-  color: var(--bg-fg);
-  margin-top: 2px;
-  overflow-wrap: anywhere;
+  color: var(--fg);
+  margin-top: 3px;
 }
 
-/* Hybrid Storage Lifecycle Visualizer */
+/* Cloud Storage Lifecycle Stepper */
 .life-pills {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 5px;
 }
-@media (max-width: 600px) {
-  .life-pills { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
+@media (max-width: 600px) { .life-pills { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .lp-btn {
   appearance: none;
-  border: 1px solid var(--bg-line);
-  background: var(--bg-sec);
-  color: var(--bg-mut);
+  border: 1px solid var(--line);
+  background: var(--sec-bg);
+  color: var(--mut);
   font: 600 11px/1.2 var(--sans);
   padding: 7px 6px;
   border-radius: 7px;
   cursor: pointer;
   text-align: center;
-  transition: all 0.15s;
 }
 .lp-btn span {
   display: block;
@@ -565,37 +581,36 @@ details.tech[open] > summary .chev { transform: rotate(225deg); }
   margin-bottom: 2px;
 }
 .lp-btn[aria-pressed="true"] {
-  background: color-mix(in oklab, var(--ch3) 16%, var(--bg-card));
-  border-color: var(--ch3);
-  color: var(--bg-fg);
+  background: color-mix(in oklab, var(--c3) 15%, var(--card-bg));
+  border-color: var(--c3);
+  color: var(--fg);
 }
-
-.closet-viz {
+.storage-viz {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   gap: 10px;
   align-items: stretch;
 }
 @media (max-width: 580px) {
-  .closet-viz { grid-template-columns: 1fr; }
-  .closet-mid { flex-direction: row !important; justify-content: center; }
+  .storage-viz { grid-template-columns: 1fr; }
+  .storage-mid { flex-direction: row !important; justify-content: center; }
 }
 .disk-box {
-  border: 1px solid var(--bg-line);
+  border: 1px solid var(--line);
   border-radius: 8px;
   padding: 11px;
-  background: var(--bg-sec);
+  background: var(--sec-bg);
   display: flex;
   flex-direction: column;
   gap: 7px;
 }
 .disk-box.glow-local {
-  border-color: var(--ch4);
-  background: color-mix(in oklab, var(--ch4) 9%, var(--bg-card));
+  border-color: var(--c4);
+  background: color-mix(in oklab, var(--c4) 8%, var(--card-bg));
 }
 .disk-box.glow-cloud {
-  border-color: var(--ch2);
-  background: color-mix(in oklab, var(--ch2) 9%, var(--bg-card));
+  border-color: var(--c2);
+  background: color-mix(in oklab, var(--c2) 8%, var(--card-bg));
 }
 .disk-hd {
   display: flex;
@@ -604,67 +619,59 @@ details.tech[open] > summary .chev { transform: rotate(225deg); }
   gap: 6px;
 }
 .disk-hd b { font-size: 12.5px; }
-.disk-hd span { font: 600 11px/1 var(--mono); color: var(--bg-mut); }
-.slot-list {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
+.disk-hd span { font: 600 10.5px/1 var(--mono); color: var(--mut); }
+.slot-list { display: flex; flex-direction: column; gap: 5px; }
 .slot {
   font-size: 11.5px;
   padding: 5px 8px;
   border-radius: 6px;
-  border: 1px dashed var(--bg-line);
-  background: var(--bg-card);
+  border: 1px dashed var(--line);
+  background: var(--card-bg);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  transition: all 0.25s;
 }
 .slot.has-file {
   border-style: solid;
-  border-color: var(--ch3);
-  background: color-mix(in oklab, var(--ch3) 13%, var(--bg-card));
+  border-color: var(--c3);
+  background: color-mix(in oklab, var(--c3) 12%, var(--card-bg));
 }
 .slot.has-enc {
   border-style: solid;
-  border-color: var(--ch2);
-  background: color-mix(in oklab, var(--ch2) 13%, var(--bg-card));
+  border-color: var(--c2);
+  background: color-mix(in oklab, var(--c2) 12%, var(--card-bg));
 }
 .slot.has-bin {
   border-style: solid;
-  border-color: var(--c-warn);
-  background: color-mix(in oklab, var(--c-warn) 13%, var(--bg-card));
+  border-color: var(--warn);
+  background: color-mix(in oklab, var(--warn) 12%, var(--card-bg));
 }
 .fchip {
-  font: 700 10px/1 var(--mono);
+  font: 700 10px/1.1 var(--mono);
   padding: 3px 6px;
   border-radius: 4px;
-  background: var(--bg-sec);
-  color: var(--bg-fg);
+  background: var(--sec-bg);
+  border: 1px solid var(--line);
+  color: var(--mut);
   white-space: nowrap;
 }
 .fchip.live {
-  background: var(--ch3);
-  color: #0b1116;
-  animation: popIn 0.25s ease-out;
+  background: color-mix(in oklab, var(--c3) 18%, var(--card-bg));
+  border-color: color-mix(in oklab, var(--c3) 50%, transparent);
+  color: var(--fg);
 }
 .fchip.enc {
-  background: var(--ch2);
-  color: #0b1116;
-  animation: popIn 0.25s ease-out;
+  background: color-mix(in oklab, var(--c2) 18%, var(--card-bg));
+  border-color: color-mix(in oklab, var(--c2) 50%, transparent);
+  color: var(--fg);
 }
 .fchip.bin {
-  background: var(--c-warn);
-  color: #161108;
-  animation: popIn 0.25s ease-out;
+  background: color-mix(in oklab, var(--warn) 18%, var(--card-bg));
+  border-color: color-mix(in oklab, var(--warn) 50%, transparent);
+  color: var(--fg);
 }
-@keyframes popIn {
-  from { transform: scale(0.84); opacity: 0.4; }
-  to { transform: scale(1); opacity: 1; }
-}
-.closet-mid {
+.storage-mid {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -677,155 +684,56 @@ details.tech[open] > summary .chev { transform: rotate(225deg); }
   text-align: center;
   padding: 5px 8px;
   border-radius: 6px;
-  background: color-mix(in oklab, var(--ch1) 14%, var(--bg-card));
-  border: 1px solid color-mix(in oklab, var(--ch1) 35%, transparent);
-  color: var(--bg-fg);
+  background: var(--sec-bg);
+  border: 1px solid var(--line);
+  color: var(--fg);
 }
-.arrow-anim {
-  font: 700 16px/1 var(--mono);
-  color: var(--ch2);
-  min-height: 20px;
-}
+.arrow-anim { font: 700 16px/1 var(--mono); color: var(--c2); }
 .life-explain {
   padding: 9px 12px;
   border-radius: 7px;
-  background: var(--bg-sec);
-  border-left: 3px solid var(--ch3);
+  background: var(--sec-bg);
+  border-left: 3px solid var(--c3);
   font-size: 12.5px;
   line-height: 1.45;
+  color: var(--fg);
 }
 
-/* Illustrative Dual-Disk Concept Bars */
-.bars {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-@media (max-width: 560px) {
-  .bars { grid-template-columns: 1fr; }
-}
-.bar-card {
-  border: 1px solid var(--bg-line);
-  border-radius: 8px;
-  padding: 10px 12px;
-  background: var(--bg-sec);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.bar-top {
-  display: flex;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-}
-.bar-track {
-  height: 10px;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--bg-fg) 10%, transparent);
-  overflow: hidden;
-  display: flex;
-}
-.seg { height: 100%; }
-.bar-leg {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px 10px;
-  font-size: 11px;
-  color: var(--bg-mut);
-}
-.leg-i { display: inline-flex; align-items: baseline; gap: 4px; }
-.sw { width: 8px; height: 8px; border-radius: 2px; display: inline-block; flex-shrink: 0; transform: translateY(1px); }
-
-/* Accordions, tables & cards */
-.acc-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
+/* Tables */
 .tbl-wrap { overflow-x: auto; }
-table.spec {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 11.5px;
-}
+table.spec { width: 100%; border-collapse: collapse; font-size: 12px; }
 table.spec th {
   text-align: left;
   font: 700 10px/1.2 var(--mono);
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--bg-mut);
+  color: var(--mut);
   padding: 5px 8px 6px 0;
-  border-bottom: 1px solid var(--bg-line);
+  border-bottom: 1px solid var(--line);
   white-space: nowrap;
 }
 table.spec td {
   padding: 6px 8px 6px 0;
-  border-bottom: 1px solid color-mix(in oklab, var(--bg-line) 65%, transparent);
+  border-bottom: 1px solid color-mix(in oklab, var(--line) 65%, transparent);
   vertical-align: top;
-  color: var(--bg-fg);
+  color: var(--fg);
 }
 table.spec tr:last-child td { border-bottom: 0; }
-table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--bg-mut); white-space: nowrap; }
+table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); white-space: nowrap; }
 
-.cadence {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7px;
-}
-@media (max-width: 560px) {
-  .cadence { grid-template-columns: 1fr; }
-}
-.cad-item {
-  border: 1px solid var(--bg-line);
-  border-radius: 7px;
-  padding: 8px 10px;
-  background: var(--bg-sec);
-}
-.cad-t {
-  font: 700 11px/1.2 var(--mono);
-  color: color-mix(in oklab, var(--ch1) 80%, var(--bg-fg));
-}
-.cad-n {
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--bg-fg);
-  margin-top: 2px;
-}
-.cad-d {
-  font-size: 11.5px;
-  color: var(--bg-mut);
-  margin-top: 2px;
-  line-height: 1.35;
-}
+.menu-list { display: flex; flex-direction: column; gap: 8px; }
 
-.guard-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7px;
-}
-@media (max-width: 560px) {
-  .guard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-.g-box {
-  background: var(--bg-sec);
-  border: 1px solid var(--bg-line);
-  border-radius: 7px;
-  padding: 8px 9px;
-}
-.g-num {
-  font: 700 14px/1.2 var(--mono);
-  color: var(--bg-fg);
-}
-.g-lbl {
-  font-size: 11px;
-  color: var(--bg-mut);
-  margin-top: 2px;
+.panel.cta {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 16px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pulse-dot, .edge.active { animation: none !important; }
+  .edge.active { animation: none !important; }
 }
 </style>
 </head>
@@ -833,489 +741,456 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--bg-mut
 <div class="wrap">
 
   <!-- HEADER -->
-  <div class="hdr">
+  <header class="hdr">
     <div class="hdr-top">
-      <div class="hdr-title">
-        <span class="hdr-bar" aria-hidden="true"></span>
-        <h1>MediaHub — Interactive Architecture Guide</h1>
-      </div>
-      <div class="hdr-actions">
-        <span class="pill-badge"><span class="pulse-dot"></span>Full Stack + Encrypted Cloud Overlay</span>
-        <button class="nav-btn standalone-only" id="themeToggle" type="button" title="Toggle dark or light mode">Theme: Auto</button>
-        <a class="nav-btn standalone-only" href="https://github.com/bartholomewtj/mediahub-mcp" target="_blank" rel="noopener">GitHub Repo &#8599;</a>
+      <h1>MediaHub — How It Works</h1>
+      <div class="hdr-links">
+        <button class="nav-btn standalone-only" id="themeToggle" type="button">Theme: Auto</button>
+        <a class="nav-btn standalone-only" href="https://github.com/bartholomewtj/mediahub-mcp" target="_blank" rel="noopener">GitHub &#8599;</a>
       </div>
     </div>
-    <p class="sub">An automated private cinema you control through plain-English chat: one MCP gateway, a 2-minute self-healing watch loop, 7 bundled media apps, and an optional encrypted cloud library stitched invisibly onto your local disk.</p>
-  </div>
+    <p class="sub">Control a Docker media stack through an AI agent using one local MCP server, a 2-minute recovery loop, and unified local-to-encrypted-cloud storage.</p>
+  </header>
 
-  <!-- ARCHITECTURE HIGHLIGHTS -->
-  <div class="kpis">
-    <div class="kpi">
-      <span class="kpi-v">10 Containers</span>
-      <span class="kpi-l">Docker Compose full stack</span>
-      <span class="kpi-s">1 shared network · 127.0.0.1</span>
+  <!-- USER PERSPECTIVE & BENEFITS -->
+  <section class="panel" aria-label="From your perspective and benefits">
+    <div class="explainer-grid">
+      <div class="exp-col">
+        <div class="exp-hd">From your perspective</div>
+        <ul class="exp-list">
+          <li><span class="exp-num">1</span><span><b>Ask in plain English:</b> Message your AI agent to add a movie or TV season, check downloads, rate what you watched, or free disk space — no juggling 7 web dashboards.</span></li>
+          <li><span class="exp-num">2</span><span><b>Press Play in Plex:</b> Episodes and movies appear automatically on your TV, phone, or browser with subtitles and skip-intro markers.</span></li>
+          <li><span class="exp-num">3</span><span><b>Stay hands-off:</b> Broken downloads swap themselves in the background, and you only get notified if something needs your input.</span></li>
+        </ul>
+        <div class="prompt-row" aria-label="Example user prompts">
+          <span class="prompt-pill">&ldquo;Add Season 1&rdquo;</span>
+          <span class="prompt-pill">&ldquo;What&rsquo;s stuck?&rdquo;</span>
+          <span class="prompt-pill">&ldquo;Free 40 GB&rdquo;</span>
+        </div>
+      </div>
+      <div class="exp-col">
+        <div class="exp-hd">What you get</div>
+        <ul class="exp-list">
+          <li><span class="exp-chk">&#10003;</span><span><b>Large library on a small local disk:</b> Files stay local for 24h, then offload client-side encrypted to cloud storage (Google Drive, S3, B2, etc.) while still streaming in Plex.</span></li>
+          <li><span class="exp-chk">&#10003;</span><span><b>Self-healing downloads:</b> A 2-minute background loop replaces dead or stalled torrents automatically without LLM calls.</span></li>
+          <li><span class="exp-chk">&#10003;</span><span><b>Safe &amp; reversible:</b> 50 GB local disk guard, active-playback delete block, 7-day undo recycle bin, and localhost-only admin ports.</span></li>
+          <li><span class="exp-chk">&#10003;</span><span><b>Private by design:</b> All media apps run on your own hardware, and cloud files are encrypted before leaving your machine.</span></li>
+        </ul>
+      </div>
     </div>
-    <div class="kpi">
-      <span class="kpi-v">19 MCP Tools</span>
-      <span class="kpi-l">Single safe agent gateway</span>
-      <span class="kpi-s">50 GB guard · 5 req/hr</span>
-    </div>
-    <div class="kpi">
-      <span class="kpi-v">2-Min Loop</span>
-      <span class="kpi-l">Zero-LLM auto-healer</span>
-      <span class="kpi-s">Swaps stalls · retries misses</span>
-    </div>
-    <div class="kpi">
-      <span class="kpi-v">24h &rarr; Cloud</span>
-      <span class="kpi-l">Optional rclone + mergerfs</span>
-      <span class="kpi-s">E2E encrypted · 7-day undo</span>
-    </div>
-  </div>
+  </section>
 
-  <!-- SECTION 1: INTERACTIVE ANIMATED FLOW MAP -->
-  <section class="panel" aria-label="Interactive architecture flow map">
+  <!-- SECTION 1: INTERACTIVE ARCHITECTURE FLOW -->
+  <section class="panel" aria-label="Interactive architecture flow">
     <div class="panel-head">
       <div>
-        <div class="panel-kicker">1 · Live Interactive Flow Map</div>
-        <div class="panel-title">Choose a scenario to animate how requests move — or click any box to inspect it</div>
+        <h2 class="panel-title">1. How requests and media move</h2>
+        <p class="panel-sub">Select a workflow to step through it, or click any block to inspect its components and settings.</p>
       </div>
-      <span class="hint">Click any node for plain-English + technical details</span>
+      <div class="seg" role="group" aria-label="Diagram detail level">
+        <button type="button" id="btnDetail" aria-pressed="true">All containers</button>
+        <button type="button" id="btnSimple" aria-pressed="false">Simple</button>
+      </div>
     </div>
 
-    <div class="scenarios" role="group" aria-label="Architecture scenarios">
-      <button class="sc-btn" data-sc="request" aria-pressed="true"><span class="sc-dot" style="background:var(--ch1)"></span>Request a Show</button>
-      <button class="sc-btn" data-sc="heal" aria-pressed="false"><span class="sc-dot" style="background:var(--ch4)"></span>Auto-Heal Stuck Download</button>
-      <button class="sc-btn" data-sc="cloud" aria-pressed="false"><span class="sc-dot" style="background:var(--ch2)"></span>24h Cloud Offload</button>
-      <button class="sc-btn" data-sc="stream" aria-pressed="false"><span class="sc-dot" style="background:var(--ch3)"></span>Stream Anywhere</button>
-      <button class="sc-btn" data-sc="delete" aria-pressed="false"><span class="sc-dot" style="background:var(--ch5)"></span>Safe Delete &amp; Undo</button>
+    <div class="scenarios" role="group" aria-label="Workflows">
+      <button class="sc-btn" data-sc="request" aria-pressed="true"><span class="sc-dot" style="background:var(--c1)"></span>Request a show</button>
+      <button class="sc-btn" data-sc="heal" aria-pressed="false"><span class="sc-dot" style="background:var(--c4)"></span>Fix stuck download</button>
+      <button class="sc-btn" data-sc="stream" aria-pressed="false"><span class="sc-dot" style="background:var(--c3)"></span>Watch on Plex</button>
+      <button class="sc-btn" data-sc="delete" aria-pressed="false"><span class="sc-dot" style="background:var(--c5)"></span>Delete &amp; undo</button>
+      <button class="sc-btn" data-sc="cloud" aria-pressed="false"><span class="sc-dot" style="background:var(--c2)"></span>Cloud offload</button>
     </div>
 
     <div class="stage-wrap">
-      <svg class="arch" id="archSvg" viewBox="0 0 700 365" role="img" aria-label="MediaHub stack architecture diagram">
-        <!-- Layer zones -->
-        <rect class="zone-bg" x="8" y="8" width="684" height="74" rx="9"></rect>
-        <text class="zone-lbl" x="18" y="22">Layer 1 · AI Agent Interface &amp; Alert Channel (Any MCP Client)</text>
-
-        <rect class="zone-bg" x="8" y="92" width="684" height="162" rx="9"></rect>
-        <text class="zone-lbl" x="18" y="106">Layer 2 &amp; 3 · Docker Stack (10 containers sharing mediahub-net · 127.0.0.1 locked except Plex LAN)</text>
-
-        <rect class="zone-bg" x="8" y="264" width="684" height="93" rx="9"></rect>
-        <text class="zone-lbl" x="18" y="278">Layer 4 · Hybrid Storage ("Magic Closet": Fast Local Disk + Optional Encrypted Cloud Vault)</text>
-
-        <!-- Edges -->
-        <g id="edgesGroup">
-          <path id="e-owner-agent" class="edge" d="M 118 52 L 166 52"></path>
-          <path id="e-alerts-agent" class="edge" d="M 484 52 L 348 52"></path>
-          <path id="e-agent-mh" class="edge" d="M 246 74 L 246 116"></path>
-          <path id="e-mh-alerts" class="edge" d="M 350 116 L 350 105 Q 350 98 360 98 L 570 98 Q 580 98 580 90 L 580 74"></path>
-          <path id="e-mh-arr" class="edge" d="M 230 170 L 106 170 L 106 188"></path>
-          <path id="e-arr-prowl" class="edge" d="M 176 214 L 204 214"></path>
-          <path id="e-arr-qbit" class="edge" d="M 140 240 L 140 248 L 392 248 L 392 240"></path>
-          <path id="e-mh-qbit" class="edge" d="M 348 170 L 392 170 L 392 188"></path>
-          <path id="e-qbit-ssd" class="edge" d="M 392 240 L 392 276 L 108 276 L 108 292"></path>
-          <path id="e-ssd-cloud" class="edge" d="M 192 318 L 248 318"></path>
-          <path id="e-cloud-remote" class="edge" d="M 442 318 L 498 318"></path>
-          <path id="e-cloud-plex" class="edge" d="M 420 292 L 420 256 L 560 256 L 560 240"></path>
-          <path id="e-arr-plex" class="edge" d="M 106 240 L 106 250 L 530 250 L 530 240"></path>
-          <path id="e-plex-devices" class="edge" d="M 560 188 L 560 170"></path>
-          <path id="e-mh-cloud" class="edge" d="M 290 170 L 290 180 L 334 180 L 334 292"></path>
+      <!-- SIMPLE 6-BLOCK DIAGRAM (toggleable via "Simple") -->
+      <svg class="arch simple-svg hidden" id="simpleSvg" viewBox="0 0 700 228" role="img" aria-label="MediaHub 6-block architecture showing AI agent, MediaHub, media apps, Plex, local disk, and encrypted cloud">
+        <!-- Non-crossing clean edges -->
+        <g id="simpleEdges">
+          <path id="se-agent-mh" class="edge" d="M 212 55 L 253 55"></path>
+          <path id="se-mh-apps" class="edge" d="M 447 55 L 488 55"></path>
+          <path id="se-apps-local" class="edge" d="M 585 88 L 585 113 L 350 113 L 350 142"></path>
+          <path id="se-local-cloud" class="edge" d="M 447 175 L 488 175"></path>
+          <path id="se-local-plex" class="edge" d="M 253 175 L 212 175"></path>
+          <path id="se-mh-plex" class="edge" d="M 310 88 L 310 113 L 115 113 L 115 142"></path>
+          <path id="se-mh-local" class="edge aux" d="M 330 88 L 330 142"></path>
         </g>
 
-        <!-- Layer 1 Nodes -->
-        <g class="node-g" data-node="owner" tabindex="0">
-          <rect class="node-box" x="18" y="30" width="100" height="44"></rect>
-          <rect class="node-accent" x="18" y="30" width="5" height="44" fill="var(--ch1)"></rect>
-          <text class="node-t" x="31" y="48">You (Owner)</text>
-          <text class="node-s" x="31" y="62">Plain-English chat</text>
+        <!-- Row 1: Control & automation -->
+        <g class="node-g" data-node="s-agent" tabindex="0">
+          <rect class="node-box" x="18" y="22" width="194" height="66"></rect>
+          <rect class="node-accent" x="18" y="22" width="5" height="66" fill="var(--c1)"></rect>
+          <text class="node-t" x="34" y="48">You + AI Agent</text>
+          <text class="node-s" x="34" y="67">Ask in plain English</text>
+          <text class="node-hint" x="195" y="42">&#8250;</text>
         </g>
 
-        <g class="node-g" data-node="agent" tabindex="0">
-          <rect class="node-box" x="166" y="30" width="182" height="44"></rect>
-          <rect class="node-accent" x="166" y="30" width="5" height="44" fill="var(--ch1)"></rect>
-          <text class="node-t" x="179" y="48">AI Agent + Media Skill</text>
-          <text class="node-s" x="179" y="62">Claude Code · Codex · Chat Bot</text>
+        <g class="node-g" data-node="s-mediahub" tabindex="0">
+          <rect class="node-box" x="253" y="22" width="194" height="66"></rect>
+          <rect class="node-accent" x="253" y="22" width="5" height="66" fill="var(--c1)"></rect>
+          <text class="node-t" x="269" y="48">MediaHub</text>
+          <text class="node-s" x="269" y="67">MCP server + 2-min loop</text>
+          <text class="node-hint" x="430" y="42">&#8250;</text>
         </g>
 
-        <g class="node-g" data-node="alerts" tabindex="0">
-          <rect class="node-box" x="484" y="30" width="196" height="44"></rect>
-          <rect class="node-accent" x="484" y="30" width="5" height="44" fill="var(--ch5)"></rect>
-          <text class="node-t" x="497" y="48">Alerts &amp; Health Checks</text>
-          <text class="node-s" x="497" y="62">Telegram / Webhook · 30+ checks</text>
+        <g class="node-g" data-node="s-apps" tabindex="0">
+          <rect class="node-box" x="488" y="22" width="194" height="66"></rect>
+          <rect class="node-accent" x="488" y="22" width="5" height="66" fill="var(--c2)"></rect>
+          <text class="node-t" x="504" y="48">Media Apps</text>
+          <text class="node-s" x="504" y="67">Search, download, import</text>
+          <text class="node-hint" x="665" y="42">&#8250;</text>
         </g>
 
-        <!-- Layer 2 Nodes -->
-        <g class="node-g selected" data-node="mediahub" tabindex="0">
-          <rect class="node-box" x="178" y="116" width="222" height="54"></rect>
-          <rect class="node-accent" x="178" y="116" width="5" height="54" fill="var(--ch1)"></rect>
-          <text class="node-t" x="191" y="134">MediaHub MCP + Watch Loop</text>
-          <text class="node-s" x="191" y="148">19 tools · 2-min auto-healer · guardrails</text>
-          <text class="node-port" x="191" y="162">127.0.0.1:8000 · Bearer + DNS guard</text>
+        <!-- Row 2: Playback & hybrid local-to-cloud storage -->
+        <g class="node-g" data-node="s-plex" tabindex="0">
+          <rect class="node-box" x="18" y="142" width="194" height="66"></rect>
+          <rect class="node-accent" x="18" y="142" width="5" height="66" fill="var(--c3)"></rect>
+          <text class="node-t" x="34" y="168">Plex</text>
+          <text class="node-s" x="34" y="187">Streams to TVs &amp; phones</text>
+          <text class="node-hint" x="195" y="162">&#8250;</text>
         </g>
 
-        <g class="node-g" data-node="devices" tabindex="0">
-          <rect class="node-box" x="474" y="116" width="206" height="54"></rect>
-          <rect class="node-accent" x="474" y="116" width="5" height="54" fill="var(--ch3)"></rect>
-          <text class="node-t" x="487" y="134">TVs, Phones &amp; Browsers</text>
-          <text class="node-s" x="487" y="148">Home LAN + optional remote tunnel</text>
-          <text class="node-port" x="487" y="162">Direct Play via Plex :32400</text>
+        <g class="node-g" data-node="s-local" tabindex="0">
+          <rect class="node-box" x="253" y="142" width="194" height="66"></rect>
+          <rect class="node-accent" x="253" y="142" width="5" height="66" fill="var(--c4)"></rect>
+          <text class="node-t" x="269" y="168">Local Disk</text>
+          <text class="node-s" x="269" y="187">Downloads + 24h local</text>
+          <text class="node-hint" x="430" y="162">&#8250;</text>
         </g>
 
-        <!-- Layer 3 App Nodes -->
-        <g class="node-g" data-node="arr" tabindex="0">
-          <rect class="node-box" x="18" y="188" width="158" height="52"></rect>
-          <rect class="node-accent" x="18" y="188" width="5" height="52" fill="var(--ch2)"></rect>
-          <text class="node-t" x="31" y="207">Sonarr &amp; Radarr</text>
-          <text class="node-s" x="31" y="221">TV + Movies · hardlinks</text>
-          <text class="node-port" x="31" y="233">:8989 · :7878</text>
+        <g class="node-g" data-node="s-cloud" tabindex="0">
+          <rect class="node-box" x="488" y="142" width="194" height="66"></rect>
+          <rect class="node-accent" x="488" y="142" width="5" height="66" fill="var(--c2)"></rect>
+          <text class="node-t" x="504" y="168">Encrypted Cloud</text>
+          <text class="node-s" x="504" y="187">Auto-offload after 24h</text>
+          <text class="node-hint" x="665" y="162">&#8250;</text>
         </g>
 
-        <g class="node-g" data-node="prowlarr" tabindex="0">
-          <rect class="node-box" x="204" y="188" width="124" height="52"></rect>
-          <rect class="node-accent" x="204" y="188" width="5" height="52" fill="var(--ch6)"></rect>
-          <text class="node-t" x="217" y="207">Prowlarr + Flare</text>
-          <text class="node-s" x="217" y="221">Indexers &amp; proxy</text>
-          <text class="node-port" x="217" y="233">:9696 · :8191</text>
+        <circle id="simplePacket" class="packet-glow" r="5.5" cx="-20" cy="-20" fill="var(--c1)" opacity="0"></circle>
+      </svg>
+
+      <!-- DETAILED CONTAINER VIEW (default) -->
+      <svg class="arch detail-svg" id="detailSvg" viewBox="0 0 700 328" role="img" aria-label="MediaHub full container architecture including local disk to encrypted cloud storage">
+        <rect class="cloud-band" x="10" y="226" width="680" height="94" rx="10"></rect>
+
+        <text class="zone-lbl" x="18" y="18">Control &amp; Alerts</text>
+        <text class="zone-lbl" x="18" y="114">Media Apps</text>
+        <text class="zone-lbl" x="20" y="245">Hybrid Storage</text>
+        <text class="zone-lbl" x="680" y="245" text-anchor="end">Local &rarr; Encrypted Cloud (rclone + mergerfs)</text>
+
+        <g id="detailEdges">
+          <path id="de-agent-mh" class="edge" d="M 210 50 L 250 50"></path>
+          <path id="de-mh-alerts" class="edge" d="M 450 50 L 490 50"></path>
+          <path id="de-mh-qbit" class="edge" d="M 278 74 L 278 92 L 124 92 L 124 128"></path>
+          <path id="de-mh-arr" class="edge" d="M 304 74 L 304 128"></path>
+          <path id="de-mh-plex" class="edge" d="M 420 74 L 420 92 L 586 92 L 586 128"></path>
+          <path id="de-arr-qbit" class="edge" d="M 166 154 L 146 154"></path>
+          <path id="de-arr-prowl" class="edge" d="M 326 154 L 346 154"></path>
+          <path id="de-qbit-local" class="edge" d="M 132 180 L 132 256"></path>
+          <path id="de-local-cloud" class="edge" d="M 210 283 L 255 283"></path>
+          <path id="de-cloud-remote" class="edge" d="M 445 283 L 490 283"></path>
+          <path id="de-cloud-plex" class="edge" d="M 350 256 L 350 206 L 586 206 L 586 180"></path>
         </g>
 
-        <g class="node-g" data-node="qbit" tabindex="0">
-          <rect class="node-box" x="342" y="188" width="118" height="52"></rect>
-          <rect class="node-accent" x="342" y="188" width="5" height="52" fill="var(--ch4)"></rect>
-          <text class="node-t" x="355" y="207">qBittorrent</text>
-          <text class="node-s" x="355" y="221">POSIX I/O · capped</text>
-          <text class="node-port" x="355" y="233">:8090</text>
+        <!-- Row 1: Control -->
+        <g class="node-g" data-node="s-agent" tabindex="0">
+          <rect class="node-box" x="18" y="26" width="192" height="48"></rect>
+          <rect class="node-accent" x="18" y="26" width="5" height="48" fill="var(--c1)"></rect>
+          <text class="node-t" x="32" y="47">You + AI Agent</text>
+          <text class="node-s" x="32" y="62">Claude Code · Codex · Bot</text>
+          <text class="node-hint" x="194" y="44">&#8250;</text>
         </g>
 
-        <g class="node-g" data-node="plex" tabindex="0">
-          <rect class="node-box" x="474" y="188" width="206" height="52"></rect>
-          <rect class="node-accent" x="474" y="188" width="5" height="52" fill="var(--ch3)"></rect>
-          <text class="node-t" x="487" y="207">Plex + Bazarr (Subtitles)</text>
-          <text class="node-s" x="487" y="221">Cloud-safe · Intro detect ASAP</text>
-          <text class="node-port" x="487" y="233">LAN :32400 · :6767</text>
+        <g class="node-g" data-node="s-mediahub" tabindex="0">
+          <rect class="node-box" x="250" y="26" width="200" height="48"></rect>
+          <rect class="node-accent" x="250" y="26" width="5" height="48" fill="var(--c1)"></rect>
+          <text class="node-t" x="264" y="47">MediaHub MCP</text>
+          <text class="node-s" x="264" y="62">20 tools + 2-min watch loop</text>
+          <text class="node-hint" x="434" y="44">&#8250;</text>
         </g>
 
-        <!-- Layer 4 Storage Nodes -->
-        <g class="node-g" data-node="ssd" tabindex="0">
-          <rect class="node-box" x="18" y="292" width="174" height="52"></rect>
-          <rect class="node-accent" x="18" y="292" width="5" height="52" fill="var(--ch4)"></rect>
-          <text class="node-t" x="31" y="311">Local Disk (MEDIA_ROOT)</text>
-          <text class="node-s" x="31" y="325">Downloads + 24h fresh imports</text>
-          <text class="node-port" x="31" y="337">50 GB hard disk guard</text>
+        <g class="node-g" data-node="d-alerts" tabindex="0">
+          <rect class="node-box" x="490" y="26" width="192" height="48"></rect>
+          <rect class="node-accent" x="490" y="26" width="5" height="48" fill="var(--c5)"></rect>
+          <text class="node-t" x="504" y="47">Alerts (Optional)</text>
+          <text class="node-s" x="504" y="62">Telegram or Webhook</text>
+          <text class="node-hint" x="666" y="44">&#8250;</text>
         </g>
 
-        <g class="node-g" data-node="cloud" tabindex="0">
-          <rect class="node-box" x="248" y="292" width="194" height="52"></rect>
-          <rect class="node-accent" x="248" y="292" width="5" height="52" fill="var(--ch2)"></rect>
-          <text class="node-t" x="261" y="311">mediahub-cloud (Optional)</text>
-          <text class="node-s" x="261" y="325">mergerfs + rclone crypt + mover</text>
-          <text class="node-port" x="261" y="337">/media :rslave · 50 GB cache</text>
+        <!-- Row 2: Media apps (non-crossing left-to-right flow) -->
+        <g class="node-g" data-node="d-qbit" tabindex="0">
+          <rect class="node-box" x="18" y="128" width="128" height="52"></rect>
+          <rect class="node-accent" x="18" y="128" width="5" height="52" fill="var(--c4)"></rect>
+          <text class="node-t" x="32" y="150">qBittorrent</text>
+          <text class="node-s" x="32" y="165">Downloader</text>
+          <text class="node-hint" x="130" y="146">&#8250;</text>
         </g>
 
-        <g class="node-g" data-node="remote" tabindex="0">
-          <rect class="node-box" x="498" y="292" width="182" height="52"></rect>
-          <rect class="node-accent" x="498" y="292" width="5" height="52" fill="var(--ch3)"></rect>
-          <text class="node-t" x="511" y="311">Encrypted Cloud Remote</text>
-          <text class="node-s" x="511" y="325">Drive · S3/B2 · OneDrive · etc.</text>
-          <text class="node-port" x="511" y="337">E2E encrypted · .recyclebin</text>
+        <g class="node-g" data-node="d-arr" tabindex="0">
+          <rect class="node-box" x="166" y="128" width="160" height="52"></rect>
+          <rect class="node-accent" x="166" y="128" width="5" height="52" fill="var(--c2)"></rect>
+          <text class="node-t" x="180" y="150">Sonarr &amp; Radarr</text>
+          <text class="node-s" x="180" y="165">TV &amp; movie tracking</text>
+          <text class="node-hint" x="310" y="146">&#8250;</text>
         </g>
 
-        <!-- Moving animated packet -->
-        <circle id="packet" class="packet-glow" r="6" cx="-20" cy="-20" fill="var(--ch1)" opacity="0"></circle>
+        <g class="node-g" data-node="d-prowlarr" tabindex="0">
+          <rect class="node-box" x="346" y="128" width="124" height="52"></rect>
+          <rect class="node-accent" x="346" y="128" width="5" height="52" fill="var(--c2)"></rect>
+          <text class="node-t" x="360" y="150">Prowlarr</text>
+          <text class="node-s" x="360" y="165">+ FlareSolverr</text>
+          <text class="node-hint" x="454" y="146">&#8250;</text>
+        </g>
+
+        <g class="node-g" data-node="s-plex" tabindex="0">
+          <rect class="node-box" x="490" y="128" width="192" height="52"></rect>
+          <rect class="node-accent" x="490" y="128" width="5" height="52" fill="var(--c3)"></rect>
+          <text class="node-t" x="504" y="150">Plex + Bazarr</text>
+          <text class="node-s" x="504" y="165">Playback + subtitles</text>
+          <text class="node-hint" x="666" y="146">&#8250;</text>
+        </g>
+
+        <!-- Row 3: Hybrid local-to-cloud storage -->
+        <g class="node-g" data-node="d-local" tabindex="0">
+          <rect class="node-box" x="18" y="256" width="192" height="54"></rect>
+          <rect class="node-accent" x="18" y="256" width="5" height="54" fill="var(--c4)"></rect>
+          <text class="node-t" x="32" y="279">Local Disk</text>
+          <text class="node-s" x="32" y="295">Downloads + 24h local</text>
+          <text class="node-hint" x="194" y="274">&#8250;</text>
+        </g>
+
+        <g class="node-g" data-node="d-cloud" tabindex="0">
+          <rect class="node-box" x="255" y="256" width="190" height="54"></rect>
+          <rect class="node-accent" x="255" y="256" width="5" height="54" fill="var(--c2)"></rect>
+          <text class="node-t" x="269" y="279">mediahub-cloud</text>
+          <text class="node-s" x="269" y="295">mergerfs + rclone + mover</text>
+          <text class="node-hint" x="429" y="274">&#8250;</text>
+        </g>
+
+        <g class="node-g" data-node="d-remote" tabindex="0">
+          <rect class="node-box" x="490" y="256" width="192" height="54"></rect>
+          <rect class="node-accent" x="490" y="256" width="5" height="54" fill="var(--c2)"></rect>
+          <text class="node-t" x="504" y="279">Encrypted Cloud</text>
+          <text class="node-s" x="504" y="295">Auto-offload after 24h</text>
+          <text class="node-hint" x="666" y="274">&#8250;</text>
+        </g>
+
+        <circle id="detailPacket" class="packet-glow" r="5.5" cx="-20" cy="-20" fill="var(--c1)" opacity="0"></circle>
       </svg>
     </div>
 
-    <!-- Step Narration & Controls -->
+    <!-- Step Walkthrough Bar -->
     <div class="narr">
       <div class="narr-copy">
-        <div class="narr-step" id="narrStep">Step 1 / 6</div>
-        <div class="narr-text" id="narrText">Loading scenario...</div>
+        <div class="narr-step" id="narrStep">Step 1 / 4</div>
+        <div class="narr-text" id="narrText">Loading...</div>
         <div class="step-dots" id="stepDots"></div>
       </div>
       <div class="narr-ctrl">
-        <button class="icon-btn" id="btnPrev" type="button" title="Previous step">&#8592; Prev</button>
-        <button class="icon-btn" id="btnPlay" type="button" title="Pause or resume animation">Pause</button>
-        <button class="icon-btn" id="btnNext" type="button" title="Next step">Next &#8594;</button>
+        <button class="icon-btn" id="btnPrev" type="button">&#8592; Prev</button>
+        <button class="icon-btn" id="btnPlay" type="button">Pause</button>
+        <button class="icon-btn" id="btnNext" type="button">Next &#8594;</button>
       </div>
     </div>
 
-    <!-- Clicked Node Inspector Drawer -->
-    <div class="inspector" id="inspector">
+    <!-- Click-to-Inspect Drawer (hidden until user clicks a block) -->
+    <div class="insp-prompt" id="inspPrompt">Click any block above to inspect what it does and view its technical settings.</div>
+    <div class="inspector hidden" id="inspector" aria-live="polite">
       <div class="insp-top">
-        <div class="insp-name" id="inspName">MediaHub MCP + Watch Loop</div>
-        <div id="inspTags"></div>
+        <div class="insp-name" id="inspName"></div>
+        <button class="close-btn" id="inspClose" type="button">Hide &#215;</button>
       </div>
-      <p class="analogy" id="inspLayman"></p>
-      <details class="tech" id="inspTech">
-        <summary>
-          <span class="sum-left"><span class="tech-pill">Technical</span><span id="inspTechTitle">Architecture, config &amp; guardrails</span></span>
-          <span class="chev"></span>
-        </summary>
-        <div class="tech-body" id="inspTechBody"></div>
+      <p class="insp-desc" id="inspDesc"></p>
+      <div class="sub-list" id="inspSub"></div>
+      <details class="menu" id="inspTech">
+        <summary><span>Technical settings</span><span class="chev"></span></summary>
+        <div class="menu-body" id="inspTechBody"></div>
       </details>
     </div>
   </section>
 
-  <!-- SECTION 2: HYBRID CLOUD STORAGE LIFECYCLE -->
-  <section class="panel" aria-label="Hybrid cloud storage explainer">
+  <!-- SECTION 2: HYBRID LOCAL-TO-CLOUD STORAGE LIFECYCLE -->
+  <section class="panel" aria-label="Local disk to encrypted cloud file lifecycle">
     <div class="panel-head">
       <div>
-        <div class="panel-kicker">2 · Optional Hybrid Cloud Storage ("Magic Closet")</div>
-        <div class="panel-title">Follow one episode from local download to encrypted cloud storage — without Plex ever noticing</div>
+        <h2 class="panel-title">2. Local disk to encrypted cloud: how one file moves</h2>
+        <p class="panel-sub">Enable <code>MEDIAHUB_CLOUD=rclone</code> to merge your local disk and encrypted cloud remote into one <code>/media</code> folder — keeping local disk usage small while Plex plays everything seamlessly.</p>
       </div>
-      <span class="hint">Click any stage to animate the file</span>
     </div>
 
     <div class="life-pills" role="group" aria-label="File lifecycle stages">
-      <button class="lp-btn" data-stage="0" aria-pressed="true"><span>0 min</span>Download</button>
-      <button class="lp-btn" data-stage="1" aria-pressed="false"><span>+1 sec</span>Hardlink</button>
-      <button class="lp-btn" data-stage="2" aria-pressed="false"><span>0–24 hr</span>Local Stage</button>
-      <button class="lp-btn" data-stage="3" aria-pressed="false"><span>24 hr+</span>Cloud Move</button>
-      <button class="lp-btn" data-stage="4" aria-pressed="false"><span>Play</span>VFS Stream</button>
-      <button class="lp-btn" data-stage="5" aria-pressed="false"><span>Delete</span>7d Undo</button>
+      <button class="lp-btn" data-stage="0" aria-pressed="true"><span>Step 1</span>Download</button>
+      <button class="lp-btn" data-stage="1" aria-pressed="false"><span>Step 2</span>Hardlink</button>
+      <button class="lp-btn" data-stage="2" aria-pressed="false"><span>0–24h</span>Stay local</button>
+      <button class="lp-btn" data-stage="3" aria-pressed="false"><span>24h+</span>Upload</button>
+      <button class="lp-btn" data-stage="4" aria-pressed="false"><span>Play</span>Stream</button>
+      <button class="lp-btn" data-stage="5" aria-pressed="false"><span>Delete</span>7-day undo</button>
     </div>
 
-    <div class="closet-viz">
+    <div class="storage-viz">
       <div class="disk-box" id="boxLocal">
         <div class="disk-hd">
-          <b>Fast Local Disk (<code>MEDIA_ROOT</code>)</b>
-          <span>Guarded at 50 GB</span>
+          <b>Local Disk (<code>MEDIA_ROOT</code>)</b>
+          <span>50 GB guard</span>
         </div>
         <div class="slot-list">
-          <div class="slot" id="slotDl"><span><code>Downloads/</code> (active seeds)</span><span class="fchip" id="chipDl">empty</span></div>
-          <div class="slot" id="slotLib"><span><code>Shows/</code> (24h local tier)</span><span class="fchip" id="chipLib">empty</span></div>
-          <div class="slot" id="slotCache"><span><code>cloud-cache</code> (50 GB VFS)</span><span class="fchip" id="chipCache">standby</span></div>
+          <div class="slot" id="slotDl"><span><code>Downloads/</code></span><span class="fchip" id="chipDl">empty</span></div>
+          <div class="slot" id="slotLib"><span><code>Shows/</code> (local)</span><span class="fchip" id="chipLib">empty</span></div>
+          <div class="slot" id="slotCache"><span><code>cloud-cache</code> (50 GB)</span><span class="fchip" id="chipCache">idle</span></div>
         </div>
       </div>
 
-      <div class="closet-mid">
+      <div class="storage-mid">
         <div class="bridge-badge">mergerfs<br><code>/media</code></div>
-        <div class="arrow-anim" id="closetArrow">&#8596;</div>
-        <div class="bridge-badge" id="cryptoBadge">rclone crypt<br>E2E Encrypt</div>
+        <div class="arrow-anim" id="storageArrow">&#8596;</div>
+        <div class="bridge-badge" id="cryptoBadge">rclone crypt</div>
       </div>
 
       <div class="disk-box" id="boxCloud">
         <div class="disk-hd">
           <b>Encrypted Cloud Remote</b>
-          <span>Any rclone provider</span>
+          <span>rclone</span>
         </div>
         <div class="slot-list">
-          <div class="slot" id="slotRem"><span><code>remote_crypt:Shows/</code></span><span class="fchip" id="chipRem">not uploaded</span></div>
-          <div class="slot" id="slotSent"><span><code>.cloud-mounted</code> sentinel</span><span class="fchip live">verified</span></div>
-          <div class="slot" id="slotBin"><span><code>.recyclebin/</code> (7-day undo)</span><span class="fchip" id="chipBin">empty</span></div>
+          <div class="slot" id="slotRem"><span><code>remote:Shows/</code></span><span class="fchip" id="chipRem">not uploaded</span></div>
+          <div class="slot" id="slotSent"><span><code>.cloud-mounted</code></span><span class="fchip live">present</span></div>
+          <div class="slot" id="slotBin"><span><code>.recyclebin/</code></span><span class="fchip" id="chipBin">empty</span></div>
         </div>
       </div>
     </div>
 
     <div class="life-explain" id="lifeExplain"></div>
 
-    <!-- Illustrative Dual-Disk Explanation -->
-    <div class="bars">
-      <div class="bar-card">
-        <div class="bar-top"><span>Real Local Disk Guard</span><span style="white-space:nowrap"><code>/local-media:ro</code></span></div>
-        <div class="bar-track" aria-label="Illustrative local disk composition">
-          <div class="seg" style="width:14%;background:var(--ch1)" title="Recent 24h imports"></div>
-          <div class="seg" style="width:8%;background:var(--ch4)" title="Active torrent downloads"></div>
-          <div class="seg" style="width:10%;background:var(--ch6)" title="50 GB max VFS read cache"></div>
-          <div class="seg" style="width:10%;background:color-mix(in oklab, var(--c-bad) 65%, transparent)" title="50 GB hard disk guard reserve"></div>
-        </div>
-        <div class="bar-leg">
-          <span class="leg-i"><i class="sw" style="background:var(--ch1)"></i>24h imports</span>
-          <span class="leg-i"><i class="sw" style="background:var(--ch4)"></i>Downloads</span>
-          <span class="leg-i"><i class="sw" style="background:var(--ch6)"></i>VFS cache (&le;50G)</span>
-          <span class="leg-i"><i class="sw" style="background:var(--c-bad)"></i>50 GB hard floor</span>
-        </div>
-      </div>
-      <div class="bar-card">
-        <div class="bar-top"><span>What Sonarr, Radarr &amp; Plex See</span><span><code>/media</code> (merged)</span></div>
-        <div class="bar-track" aria-label="Illustrative merged local plus cloud pool">
-          <div class="seg" style="width:12%;background:var(--ch4)" title="Local SSD tier"></div>
-          <div class="seg" style="width:88%;background:color-mix(in oklab, var(--ch2) 55%, transparent)" title="Encrypted cloud capacity"></div>
-        </div>
-        <div class="bar-leg">
-          <span class="leg-i"><i class="sw" style="background:var(--ch4)"></i>Local writes land here first</span>
-          <span class="leg-i"><i class="sw" style="background:var(--ch2)"></i>Cloud capacity pooled seamlessly (MediaHub guards real local space, never the merged total)</span>
-        </div>
-      </div>
-    </div>
-
-    <details class="tech">
-      <summary>
-        <span class="sum-left"><span class="tech-pill">Technical</span><span>FUSE, mergerfs, mount propagation &amp; why you cycle the full stack instead of restarting <code>mediahub-cloud</code> alone</span></span>
-        <span class="chev"></span>
-      </summary>
-      <div class="tech-body">
-        <div class="tech-grid">
+    <details class="menu">
+      <summary><span>Cloud mount &amp; mover technical notes</span><span class="chev"></span></summary>
+      <div class="menu-body">
+        <div class="kv-grid">
           <div class="kv">
-            <div class="kv-k">Mount Topology (<code>compose/cloud.yml</code>)</div>
-            <div class="kv-v"><code>mediahub-cloud</code> mounts your encrypted rclone remote at <code>/mnt/remote</code> (<code>--vfs-cache-mode full</code>, <code>32M&rarr;128M</code> chunks, <code>8M</code> read-ahead, <code>72h</code> dir cache, <code>1m</code> poll) and overlays <code>/local:/mnt/remote</code> via <code>mergerfs</code> (<code>category.create=ff</code>: first-found writes stay local) at <code>/mnt/merged</code>. Host bind <code>CLOUD_MOUNT_DIR:/mnt:rshared</code> propagates live to sibling containers as <code>/media:rslave</code>.</div>
+            <div class="kv-k">Merged mount</div>
+            <div class="kv-v"><code>mediahub-cloud</code> mounts your encrypted remote at <code>/mnt/remote</code> (<code>--vfs-cache-mode full</code>, 50 GB cache) and merges <code>/local:/mnt/remote</code> with <code>mergerfs</code> (<code>category.create=ff</code>, so all new writes stay local).</div>
           </div>
           <div class="kv">
-            <div class="kv-k">Zero-Gap Mover (<code>compose/cloud/mover.sh</code>)</div>
-            <div class="kv-v">Runs every 30 min under <code>flock</code>. Scans <code>Shows,Movies</code> (never <code>Downloads</code>), picks smallest season/movie folder first, uploads files older than <code>CLOUD_MIN_AGE</code> (default <code>24h</code>, scheduled bandwidth limit <code>07:00,1M 00:00,4M</code>, 2 transfers, <code>64M</code> chunks, <code>700G</code> cap), triggers live RC <code>vfs/refresh</code>, verifies <code>stat -c %s</code> byte-size equality on <code>/mnt/remote</code>, then removes the local file.</div>
+            <div class="kv-k">Mover verification</div>
+            <div class="kv-v">Every 30 minutes, <code>mover.sh</code> uploads files older than <code>CLOUD_MIN_AGE</code> (24h) smallest-first, refreshes the FUSE directory cache, checks exact byte size on <code>/mnt/remote</code>, and only then removes the local copy.</div>
           </div>
           <div class="kv">
-            <div class="kv-k">Whole-Stack Restarts Only</div>
-            <div class="kv-v">Because sibling containers hold live FUSE mounts via <code>:rslave</code> propagation, restarting <code>mediahub-cloud</code> by itself drops their mount point (<code>transport endpoint is not connected</code>). Always cycle the stack together with <code>mh.sh down</code> / <code>mh.ps1 down</code> then <code>up -d</code>.</div>
+            <div class="kv-k">Whole-stack restarts</div>
+            <div class="kv-v">Because apps receive <code>/media</code> via <code>:rslave</code> bind propagation, never restart <code>mediahub-cloud</code> alone. Cycle the full stack with <code>mh down</code> then <code>mh up -d</code>.</div>
           </div>
           <div class="kv">
-            <div class="kv-k">Cloud-Overlay Safety Engineering</div>
-            <div class="kv-v"><strong>1)</strong> <code>disk_io_type=2</code> (POSIX) in qBittorrent prevents silent file corruption from mmap over FUSE/mergerfs (enforced by <code>health()</code>). <strong>2)</strong> <code>wait-cloud-mount.sh</code> delays qBittorrent <code>/init</code> up to 180s until <code>.cloud-mounted</code> appears so host reboots don't mark torrents <code>missingFiles</code>. <strong>3)</strong> MediaHub mounts <code>MEDIA_ROOT</code> read-only at <code>/local-media</code> so the disk guard reads real local space.</div>
+            <div class="kv-k">Local disk guard</div>
+            <div class="kv-v">MediaHub mounts <code>MEDIA_ROOT</code> read-only at <code>/local-media</code> so the 50 GB disk guard measures real local free space rather than combined cloud capacity.</div>
           </div>
         </div>
       </div>
     </details>
   </section>
 
-  <!-- SECTION 3: DEEP-DIVE TECHNICAL DROPDOWNS -->
-  <section class="panel" aria-label="Technical deep dive dropdowns">
+  <!-- SECTION 3: COLLAPSED TECHNICAL REFERENCE MENUS -->
+  <section class="panel" aria-label="Technical reference">
     <div class="panel-head">
-      <div style="flex:1 1 420px;min-width:0">
-        <div class="panel-kicker">3 · Architecture Deep Dives</div>
-        <div class="panel-title">Expand any dropdown for container specs, safety guardrails, automation &amp; tuning</div>
+      <div>
+        <h2 class="panel-title">3. Technical reference</h2>
+        <p class="panel-sub">Open any section below for ports, limits, safety rules, or backup commands.</p>
       </div>
-      <button class="icon-btn" id="toggleAllBtn" type="button">Expand all</button>
     </div>
 
-    <div class="acc-list" id="deepDives">
-
-      <!-- Dropdown A: 10 Containers Spec -->
-      <details class="tech">
-        <summary>
-          <span class="sum-left"><span class="tech-pill">10 Containers</span><span>Docker Compose Topology, Resource Caps &amp; Storage Volumes</span></span>
-          <span class="chev"></span>
-        </summary>
-        <div class="tech-body">
-          <p><strong>Plain English:</strong> Every app runs in its own isolated container, plugged into one shared private network container (<code>mediahub-net</code>). App databases stay in fast Linux ext4 Docker volumes so SQLite stays crash-safe, while media files live in <code>/media</code>.</p>
+    <div class="menu-list">
+      <details class="menu">
+        <summary><span>Containers, ports &amp; resource limits</span><span class="chev"></span></summary>
+        <div class="menu-body">
+          <p>Every app shares one Docker network namespace (<code>mediahub-net</code>) so services communicate over <code>127.0.0.1</code>. All ports bind to <code>127.0.0.1</code> except Plex (LAN <code>:32400</code>). Standard services run with <code>no-new-privileges:true</code>.</p>
           <div class="tbl-wrap">
             <table class="spec">
               <thead>
-                <tr><th>Container</th><th>Image (Pinned)</th><th>Port / Exposure</th><th>RAM / CPU</th><th>Role</th></tr>
+                <tr><th>Container</th><th>Image (pinned)</th><th>Port</th><th>Limit</th><th>Role</th></tr>
               </thead>
               <tbody>
-                <tr><td><b>mediahub-net</b></td><td class="m">alpine:3.20</td><td class="m">Owns all ports</td><td class="m">minimal</td><td>Shared <code>service:net</code> namespace so apps talk on <code>127.0.0.1</code></td></tr>
-                <tr><td><b>mediahub</b></td><td class="m">mediahub-dashboard:local</td><td class="m">127.0.0.1:8000</td><td class="m">256M / 0.35</td><td>FastAPI + 19 MCP tools + 2-min watch loop + status UI</td></tr>
-                <tr><td><b>mediahub-cloud</b></td><td class="m">mediahub-cloud:local</td><td class="m">internal :5572 RC</td><td class="m">512M / 1.00</td><td>Optional rclone 1.68.2 crypt + mergerfs + 30-min mover</td></tr>
-                <tr><td><b>plex</b></td><td class="m">linuxserver/plex:1.43.4</td><td class="m">0.0.0.0:32400 (LAN)</td><td class="m">1536M / 2.00</td><td>Media server; cloud-safe prefs; LAN &amp; remote streaming</td></tr>
-                <tr><td><b>sonarr</b></td><td class="m">linuxserver/sonarr:4.0.19</td><td class="m">127.0.0.1:8989</td><td class="m">384M / 0.50</td><td>TV tracker, season/episode monitoring, hardlink imports</td></tr>
-                <tr><td><b>radarr</b></td><td class="m">linuxserver/radarr:6.3.0</td><td class="m">127.0.0.1:7878</td><td class="m">384M / 0.50</td><td>Movie tracker, quality profiles, hardlink imports</td></tr>
-                <tr><td><b>prowlarr</b></td><td class="m">linuxserver/prowlarr:3.0.2</td><td class="m">127.0.0.1:9696</td><td class="m">384M / 0.50</td><td>Indexer hub; automatically syncs indexers to Sonarr &amp; Radarr</td></tr>
-                <tr><td><b>flaresolverr</b></td><td class="m">flaresolverr:v3.5.2</td><td class="m">127.0.0.1:8191</td><td class="m">1024M / 0.75</td><td>Headless challenge proxy for tagged indexers (<code>shm 512m</code>)</td></tr>
-                <tr><td><b>qbittorrent</b></td><td class="m">linuxserver/qbittorrent:5.2.3</td><td class="m">127.0.0.1:8090</td><td class="m">512M / 1.00</td><td>BitTorrent client (2000/250 KiB/s, ratio 2.0/7d, POSIX I/O)</td></tr>
-                <tr><td><b>bazarr</b></td><td class="m">linuxserver/bazarr:v1.6.0</td><td class="m">127.0.0.1:6767</td><td class="m">384M / 0.50</td><td>Automatic subtitle downloader &amp; sync</td></tr>
+                <tr><td><b>mediahub-net</b></td><td class="m">alpine:3.20</td><td class="m">owns ports</td><td class="m">minimal</td><td>Shared network namespace</td></tr>
+                <tr><td><b>mediahub</b></td><td class="m">mediahub-dashboard:local</td><td class="m">127.0.0.1:8000</td><td class="m">256M / 0.35</td><td>MCP server (20 tools), 2-min watch loop, read-only status page</td></tr>
+                <tr><td><b>mediahub-cloud</b></td><td class="m">mediahub-cloud:local</td><td class="m">internal :5572</td><td class="m">512M / 1.00</td><td>Optional rclone 1.68.2 crypt + mergerfs + 30-min mover</td></tr>
+                <tr><td><b>plex</b></td><td class="m">linuxserver/plex:1.43.4</td><td class="m">0.0.0.0:32400</td><td class="m">1536M / 2.00</td><td>Media server for home LAN playback</td></tr>
+                <tr><td><b>sonarr</b></td><td class="m">linuxserver/sonarr:4.0.19</td><td class="m">127.0.0.1:8989</td><td class="m">384M / 0.50</td><td>TV episode tracking and imports</td></tr>
+                <tr><td><b>radarr</b></td><td class="m">linuxserver/radarr:6.3.0</td><td class="m">127.0.0.1:7878</td><td class="m">384M / 0.50</td><td>Movie tracking and imports</td></tr>
+                <tr><td><b>prowlarr</b></td><td class="m">linuxserver/prowlarr:3.0.2</td><td class="m">127.0.0.1:9696</td><td class="m">384M / 0.50</td><td>Indexer manager syncing to Sonarr and Radarr</td></tr>
+                <tr><td><b>flaresolverr</b></td><td class="m">flaresolverr:v3.5.2</td><td class="m">127.0.0.1:8191</td><td class="m">1024M / 0.75</td><td>Challenge proxy for tagged indexers</td></tr>
+                <tr><td><b>qbittorrent</b></td><td class="m">linuxserver/qbittorrent:5.2.3</td><td class="m">127.0.0.1:8090</td><td class="m">512M / 1.00</td><td>Torrent downloader (2000/250 KiB/s caps, ratio 2.0 / 7d)</td></tr>
+                <tr><td><b>bazarr</b></td><td class="m">linuxserver/bazarr:v1.6.0-ls361</td><td class="m">127.0.0.1:6767</td><td class="m">384M / 0.50</td><td>Automatic subtitle downloads</td></tr>
               </tbody>
             </table>
           </div>
-          <p><strong>Compose layering (<code>compose/mh.sh</code> &amp; <code>compose/mh.ps1</code>):</strong> Stacks <code>docker-compose.yml</code> + <code>stack.yml</code> (<code>MEDIAHUB_STACK=full</code>) + optional <code>cloud.yml</code> (<code>MEDIAHUB_CLOUD=rclone</code>). A one-shot <code>setup</code> profile container wires API keys and generates <code>~/.mediahub/secrets.env</code> without ever printing secret values.</p>
         </div>
       </details>
 
-      <!-- Dropdown B: Safety Model & Guardrails -->
-      <details class="tech">
-        <summary>
-          <span class="sum-left"><span class="tech-pill">Safety Model</span><span>Network Isolation, Trust Boundaries, Secrets &amp; Code-Enforced Guardrails</span></span>
-          <span class="chev"></span>
-        </summary>
-        <div class="tech-body">
-          <p><strong>Plain English:</strong> Even if an AI encounters malicious text inside a torrent filename, server-side seatbelts stop it from filling your drive, spamming requests, reading secrets, or permanently deleting shows.</p>
-          <div class="guard-grid">
-            <div class="g-box"><div class="g-num">50 GB</div><div class="g-lbl">Hard local disk guard (<code>DISK_GUARD_GB</code>)</div></div>
-            <div class="g-box"><div class="g-num">5 / hr</div><div class="g-lbl">Max requests/hr · 2 agent grabs/item</div></div>
-            <div class="g-box"><div class="g-num">7 Days</div><div class="g-lbl">Undoable <code>.recyclebin</code> (<code>undo_delete</code>)</div></div>
-            <div class="g-box"><div class="g-num">127.0.0.1</div><div class="g-lbl">7 of 8 ports bound to localhost only</div></div>
-            <div class="g-box"><div class="g-num">Fenced</div><div class="g-lbl">Stranger text isolated in <code>untrusted</code></div></div>
-            <div class="g-box"><div class="g-num">E2E Crypt</div><div class="g-lbl">Cloud stores scrambled bytes + names</div></div>
-          </div>
-          <div class="tech-grid">
+      <details class="menu">
+        <summary><span>Safety rules &amp; access controls</span><span class="chev"></span></summary>
+        <div class="menu-body">
+          <div class="kv-grid">
             <div class="kv">
-              <div class="kv-k">Destructive Action Gates</div>
-              <div class="kv-v"><strong>Interactive MCP clients (Claude Code):</strong> <code>delete</code> and <code>remove_blocklist</code> trigger MCP Elicitation — a native Confirm form the LLM cannot submit. <strong>Headless bots:</strong> run in bounded mode (cleanup candidates only, 5 remove+blocklists/24h). <code>delete_any</code> defaults to a single-use <strong>6-digit code</strong> sent via Telegram/Webhook (10m expiry, 3 tries, salted hash) and refuses anything currently playing.</div>
+              <div class="kv-k">Rate &amp; disk limits</div>
+              <div class="kv-v">Requests and grabs are blocked below <code>DISK_GUARD_GB=50</code>, capped at 5 requests/hour and 2 agent grabs per item.</div>
             </div>
             <div class="kv">
-              <div class="kv-k">Prompt-Injection &amp; Secret Isolation</div>
-              <div class="kv-v">Release names and *arr errors are cleaned, truncated, and quarantined inside <code>untrusted</code> fields — never accepted as tool inputs. All mutations require server-issued opaque IDs (<code>t:radarr:17</code>, <code>q:sonarr:...</code>) verified live. Secrets stay strictly in <code>~/.mediahub/</code> (outside repo &amp; workspace), and <code>/mcp</code> enforces Bearer auth + DNS-rebinding protection.</div>
+              <div class="kv-k">Destructive confirmations</div>
+              <div class="kv-v">Claude Code prompts with a native MCP confirmation form. Headless bots stay in bounded mode (cleanup candidates only, 5 remove+blocklists/24h). <code>delete_any</code> defaults to a single-use 6-digit code over your alert channel and refuses items currently playing.</div>
+            </div>
+            <div class="kv">
+              <div class="kv-k">Untrusted text isolation</div>
+              <div class="kv-v">Torrent names and *arr errors are cleaned, truncated, and wrapped in <code>untrusted</code> objects. Mutations only accept server-issued opaque IDs verified against live state.</div>
+            </div>
+            <div class="kv">
+              <div class="kv-k">Network &amp; secret isolation</div>
+              <div class="kv-v">All routes (<code>/</code>, <code>/api/*</code>, <code>/mcp</code>) check <code>Host</code> and <code>Origin</code> against DNS rebinding. Non-loopback hosts allowed via <code>MCP_ALLOWED_HOSTS</code> require the Bearer token on all routes. Secrets stay outside the repo in <code>~/.mediahub/</code>.</div>
             </div>
           </div>
         </div>
       </details>
 
-      <!-- Dropdown C: Background Loops, Health & Backups -->
-      <details class="tech">
-        <summary>
-          <span class="sum-left"><span class="tech-pill">Automation</span><span>Watch Loop, Release Scoring, Daily Health Checks &amp; Consistent Backups</span></span>
-          <span class="chev"></span>
-        </summary>
-        <div class="tech-body">
-          <p><strong>Plain English:</strong> Routine maintenance runs deterministically without spending AI tokens. Your agent only steps in when you chat, when a taste poll is due, or when automated retries genuinely exhaust their options.</p>
-          <div class="cadence">
-            <div class="cad-item">
-              <div class="cad-t">Every 2 min · 0 LLM</div>
-              <div class="cad-n">MediaHub Watch Loop</div>
-              <div class="cad-d">Rechecks near-complete stalls, swaps dead torrents (<code>MAX_SWAPS=2</code>), recovers boot <code>missingFiles</code>, rescues ungrabbed requests (<code>1h&rarr;6h&rarr;24h</code> backoff), flags 12h crawls (<code>&lt;0.1 MB/s</code>).</div>
+      <details class="menu">
+        <summary><span>Automation, diagnostics &amp; 3-2-1 backups</span><span class="chev"></span></summary>
+        <div class="menu-body">
+          <div class="kv-grid">
+            <div class="kv">
+              <div class="kv-k">2-minute watch loop</div>
+              <div class="kv-v">Runs deterministically without an LLM: rechecks near-complete stalls, swaps dead torrents (up to 2 times), recovers boot <code>missingFiles</code>, retries ungrabbed requests (1h → 6h → 24h), and never counts host downtime as a stall.</div>
             </div>
-            <div class="cad-item">
-              <div class="cad-t">Every 30 min · 0 LLM</div>
-              <div class="cad-n">Zero-Gap Cloud Mover</div>
-              <div class="cad-d">Uploads <code>&gt;24h</code> library files smallest-first, refreshes live FUSE cache, verifies remote byte size, frees local space. Never touches <code>Downloads/</code>.</div>
+            <div class="kv">
+              <div class="kv-k">Read-only diagnostics (<code>mh doctor</code>)</div>
+              <div class="kv-v">Checks all containers, FlareSolverr, backup age, secret file permissions (Linux), deep app checks, and wiring drift — printing a 1-line fix command for every failure.</div>
             </div>
-            <div class="cad-item">
-              <div class="cad-t">On-Demand / Daily</div>
-              <div class="cad-n"><code>health()</code> + Host Script</div>
-              <div class="cad-d">30+ checks across containers, indexers, stale requests, Plex import lag, qBit POSIX I/O &amp; seeding limits, cloud sentinel, alert path, and backup age.</div>
+            <div class="kv">
+              <div class="kv-k">Verified backups &amp; restore</div>
+              <div class="kv-v"><code>mh backup</code> stops the stack for clean SQLite snapshots, verifies every <code>.tgz</code> with <code>tar -tzf</code> before pruning, optionally mirrors encrypted archives to <code>${CLOUD_REMOTE}:_backups/</code>, and <code>mh restore</code> validates archives before stopping any container.</div>
             </div>
-            <div class="cad-item">
-              <div class="cad-t">Per Search · Deterministic</div>
-              <div class="cad-n">Release Filter &amp; Scorer</div>
-              <div class="cad-d">Rejects CAMs, archives, junk &amp; wrong sizes; ranks by <code>seeders &times; indexer track record</code>. Optional TypeSafe Jev classifier verifies title/episode match.</div>
-            </div>
-            <div class="cad-item">
-              <div class="cad-t">Weekly · Configurable</div>
-              <div class="cad-n">Cleanup &amp; Taste Prompts</div>
-              <div class="cad-d"><code>cleanup_candidates()</code> finds fully watched titles (&gt;14 days idle, never "loved"). Taste ledger (<code>taste.md</code>) tracks ratings for grounded recommendations.</div>
-            </div>
-            <div class="cad-item">
-              <div class="cad-t">Weekly · 0 LLM</div>
-              <div class="cad-n">Consistent Volume Backup</div>
-              <div class="cad-d"><code>backup.sh</code> / <code>backup.ps1</code> pauses stack so SQLite DBs flush cleanly, tars all app config volumes (skipping <code>cloud-cache</code>), restarts, keeps newest 4.</div>
+            <div class="kv">
+              <div class="kv-k">Offline Emergency Recovery Kit</div>
+              <div class="kv-v"><code>mh recovery-kit create</code> bundles <code>stack.env</code>, <code>secrets.env</code>, <code>rclone.conf</code>, and <code>vpn.env</code> into a ~4 KB passphrase-encrypted archive (PBKDF2-600k + AES-256-GCM) for a password manager or USB drive.</div>
             </div>
           </div>
         </div>
       </details>
 
-      <!-- Dropdown D: Plex Cloud-Safe Tuning & Reliability Details -->
-      <details class="tech">
-        <summary>
-          <span class="sum-left"><span class="tech-pill">Engineering</span><span>Plex Cloud-Safe Settings, Hardlinks &amp; Reboot-Safe Boot Sequencing</span></span>
-          <span class="chev"></span>
-        </summary>
-        <div class="tech-body">
-          <div class="tech-grid">
+      <details class="menu">
+        <summary><span>Cloud setup &amp; reliability notes</span><span class="chev"></span></summary>
+        <div class="menu-body">
+          <div class="kv-grid">
             <div class="kv">
-              <div class="kv-k">Plex Cloud-Safe Preferences (<code>plex-cloud-safe.py</code>)</div>
-              <div class="kv-v">Disables <code>autoEmptyTrash</code> (so a temporary cloud mount drop never erases watch history), <code>ButlerTaskDeepMediaAnalysis</code> (prevents nightly full-library cloud downloads), and <code>GenerateBIFFBehavior</code> (avoids preview thumbnail bloat) — while running intro &amp; credits detection <code>asap</code> during the 24h local staging window.</div>
+              <div class="kv-k">Google Drive OAuth</div>
+              <div class="kv-v">Run <code>setup-cloud.sh</code> / <code>setup-cloud.ps1</code> (uses least-privilege <code>drive.file</code> scope). Switch Google Cloud OAuth Audience from <strong>Testing</strong> to <strong>In production</strong> so refresh tokens do not expire every 7 days. Refresh tokens safely with <code>--reconnect</code> / <code>-Reconnect</code>.</div>
             </div>
             <div class="kv">
-              <div class="kv-k">Zero-Copy Hardlinks</div>
-              <div class="kv-v">Because <code>Downloads/</code> and <code>Shows/</code> / <code>Movies/</code> live on the same local filesystem branch under <code>mergerfs</code>, Sonarr and Radarr hardlink completed files into the library instantaneously with zero extra disk usage while qBittorrent finishes seeding.</div>
-            </div>
-            <div class="kv">
-              <div class="kv-k">Reboot-Safe Boot Guard</div>
-              <div class="kv-v">Docker Desktop can start containers concurrently after a reboot, ignoring compose health waits. <code>wait-cloud-mount.sh</code> wraps qBittorrent's <code>/init</code> until <code>/media/.cloud-mounted</code> exists (up to 180s), and the watch loop auto-recovers <code>missingFiles</code> torrents whose content is present on disk.</div>
-            </div>
-            <div class="kv">
-              <div class="kv-k">Stall &amp; Upgrade Resilience</div>
-              <div class="kv-v">Hours the host or stack was powered off never count toward download stall timers. After a restart, the watch loop waits for two full clean polls of *arr and qBittorrent before rescuing any ungrabbed request so duplicate downloads are never triggered.</div>
+              <div class="kv-k">Plex &amp; qBittorrent cloud settings</div>
+              <div class="kv-v"><code>plex-cloud-safe</code> disables <code>autoEmptyTrash</code> and deep nightly scans while running intro/credits detection immediately during the 24h local window. qBittorrent uses POSIX disk I/O (<code>disk_io_type=2</code>) and waits for <code>/media/.cloud-mounted</code> before starting.</div>
             </div>
           </div>
         </div>
       </details>
-
     </div>
   </section>
 
-  <!-- CTA FOOTER (shown cleanly on GitHub Pages and inline) -->
-  <section class="panel" style="flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:12px 16px;" aria-label="Install MediaHub">
-    <div style="min-width:0;flex:1 1 360px">
-      <div class="panel-kicker">Try It Yourself · Open Source (MIT)</div>
-      <div style="font-size:13px;color:var(--bg-fg);margin-top:2px">Point Claude Code or Codex at <code>github.com/bartholomewtj/mediahub-mcp</code> and say <strong>"install MediaHub"</strong> — or run <code>compose/mh.sh init</code> / <code>compose\mh.ps1 init</code>.</div>
+  <!-- INSTALL CTA -->
+  <section class="panel cta" aria-label="Install MediaHub">
+    <div style="min-width:0;flex:1 1 320px;font-size:13px">
+      <strong>Get started:</strong> Point Claude Code or Codex at <code>github.com/bartholomewtj/mediahub-mcp</code> and say <strong>"install MediaHub"</strong>, or run <code>compose/mh.sh init</code> / <code>compose\mh.ps1 init</code>.
     </div>
     <a class="icon-btn" style="text-decoration:none" href="https://github.com/bartholomewtj/mediahub-mcp#install" target="_blank" rel="noopener">Install Guide &#8599;</a>
   </section>
@@ -1324,16 +1199,12 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--bg-mut
 
 <script>
 (function () {
-  // Detect top-level browser tab (GitHub Pages) vs embedded iframe (preview)
   const isStandalone = (function () {
     try { return window.self === window.top && !getComputedStyle(document.documentElement).getPropertyValue("--background").trim(); }
     catch (_) { return false; }
   })();
-  if (isStandalone) {
-    document.documentElement.classList.add("standalone");
-  }
+  if (isStandalone) document.documentElement.classList.add("standalone");
 
-  // Standalone theme toggle (Auto -> Dark -> Light)
   const themeBtn = document.getElementById("themeToggle");
   if (themeBtn) {
     const modes = ["auto", "dark", "light"];
@@ -1347,212 +1218,263 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--bg-mut
     });
   }
 
-  // ---- NODE DATA (Generic, Plain English + Technical) ----
+  // ---- BLOCK DETAILS (direct, instructional, zero metaphors) ----
   const NODES = {
-    owner: {
-      name: "You (Owner)",
-      tags: [["Human in Control", "ok"], ["Natural Language", ""]],
-      layman: "<b>The boss of your private cinema.</b> Ask for shows, check what's downloading, rate titles you watched, or ask to free space — all in plain English. Destructive actions always require your explicit confirmation.",
-      techTitle: "How owner intent & confirmations work",
-      techHtml: `<div class="tech-grid">
-        <div class="kv"><div class="kv-k">Everyday Interaction</div><div class="kv-v">Ask any connected MCP client: <i>"Get me season 1 of Night Shift Nine"</i>, <i>"What's stuck?"</i>, <i>"Recommend something based on my taste"</i>, or <i>"Free up 100 GB"</i>.</div></div>
-        <div class="kv"><div class="kv-k">Explicit Human Gates</div><div class="kv-v">TV requests require explicit seasons (never assumes all). Deletes confirm via a native Claude Code elicitation form or a single-use 6-digit code sent out-of-band through your alert channel.</div></div>
-      </div>`
+    "s-agent": {
+      name: "You + AI Agent",
+      desc: "Send requests, check downloads, rate watched titles, or free disk space in plain English from Claude Code, Codex, or a headless chat bot. The agent only calls MediaHub's MCP tools and never accesses media apps directly.",
+      subs: [
+        ["Interactive clients", "Claude Code shows a native confirmation form before deleting or blocklisting."],
+        ["Headless chat bots", "Run in bounded mode: cleanup candidates only, max 5 remove+blocklists/24h."],
+      ],
+      tech: [
+        ["Protocol", "Streamable HTTP MCP at <code>127.0.0.1:8000/mcp</code> with <code>Authorization: Bearer &lt;MCP_TOKEN&gt;</code>."],
+        ["Skill file", "<code>skill/SKILL.md</code> teaches the agent how to confirm TV seasons, check sizes, and poll ratings."],
+      ]
     },
-    agent: {
-      name: "AI Agent + Media Skill",
-      tags: [["Any MCP Client", "ok"], ["skill/SKILL.md", ""]],
-      layman: "<b>Your personal media concierge.</b> Works with Claude Code, Codex, Pi, or a chat bot. The bundled <code>media</code> skill teaches the agent how to search, check sizes, poll your taste, and keep things tidy through MediaHub's tools.",
-      techTitle: "MCP client contract & media skill rules",
-      techHtml: `<div class="tech-grid">
-        <div class="kv"><div class="kv-k">Single Interface Contract</div><div class="kv-v">Agents connect over Streamable HTTP MCP (<code>127.0.0.1:8000/mcp</code>) with a Bearer token. They never need direct credentials or raw API access to Plex, qBittorrent, Sonarr, or Radarr.</div></div>
-        <div class="kv"><div class="kv-k">Built-in Playbooks</div><div class="kv-v"><code>skill/SKILL.md</code> guides workflows for requests, stuck-torrent recovery, taste polling (offering <i>"Not mine"</i> for shared Plex accounts), and cleanup reviews, while server code enforces every hard bound.</div></div>
-      </div>`
+    "s-mediahub": {
+      name: "MediaHub (MCP Server + 2-Min Watch Loop)",
+      desc: "Single control layer for the stack. Exposes 20 MCP tools with server-enforced guardrails, serves a read-only status page on localhost, and runs a deterministic 2-minute loop to recover stalled downloads without using an LLM.",
+      subs: [
+        ["20 MCP tools", "status, problems, health, library, find, request, releases, search, grab, fix, history, taste, cleanup_candidates, delete, delete_any, undo_delete, and more."],
+        ["2-minute watch loop", "Swaps dead torrents, rechecks near-complete stalls, retries ungrabbed requests, and sends optional alerts only when stuck."],
+      ],
+      tech: [
+        ["Container & port", "<code>mediahub-dashboard:local</code> on <code>127.0.0.1:8000</code> (256M RAM / 0.35 CPU, <code>no-new-privileges:true</code>)."],
+        ["Guardrails", "<code>DISK_GUARD_GB=50</code>, 5 requests/hr, 2 grabs/item, <code>Host</code>/<code>Origin</code> DNS-rebinding checks, and remote Bearer auth on all routes."],
+      ]
     },
-    alerts: {
-      name: "Alerts & Daily Health Checks",
-      tags: [["Telegram or Webhook", "ok"], ["30+ Automated Checks", ""]],
-      layman: "<b>The quiet alarm bell &amp; daily inspector.</b> Only notifies you when the 2-minute watch loop genuinely gives up on a stuck download, when a weekly cleanup/picks reminder fires, or when a one-time delete code is needed.",
-      techTitle: "Notification channels & comprehensive health checks",
-      techHtml: `<div class="tech-grid">
-        <div class="kv"><div class="kv-k">Alert Delivery (<code>app/notify.py</code>)</div><div class="kv-v">Supports <code>none</code>, <code>telegram</code>, or <code>webhook</code> (with optional <code>WEBHOOK_EXTRA_JSON</code> wire-format mapping). Tracks last delivery outcome in <code>data/notify-last.json</code> (never logs URLs or keys).</div></div>
-        <div class="kv"><div class="kv-k"><code>health()</code> + <code>health-host</code></div><div class="kv-v">Read-only diagnostics check all containers, FlareSolverr HTTP 200, backup age (&le;8 days), Prowlarr indexers, stale requests, watch-loop heartbeat, Plex import lag &amp; counts, qBit settings, disk margin, and cloud sentinel.</div></div>
-      </div>`
+    "s-apps": {
+      name: "Media Apps (Bundled Docker Stack)",
+      desc: "Six coordinated containers that handle searching your indexers, downloading files to local disk, organizing episodes and movies, and fetching subtitles.",
+      subs: [
+        ["Sonarr & Radarr", "Track TV shows and movies, pick releases, and hardlink finished files into your library."],
+        ["Prowlarr + FlareSolverr", "Manage your indexers in one place and sync them to Sonarr and Radarr (you add your own indexers)."],
+        ["qBittorrent", "Downloads to local <code>Downloads/</code> with default speed caps (2000/250 KiB/s) and seeding limits (ratio 2.0 or 7 days)."],
+        ["Bazarr", "Downloads matching subtitles for imported shows and movies."],
+      ],
+      tech: [
+        ["Network isolation", "All apps share <code>mediahub-net</code> and bind to <code>127.0.0.1</code> only (optional <code>MEDIAHUB_VPN=gluetun</code> routes qBittorrent through a VPN)."],
+        ["Automated setup", "<code>mh init</code> / <code>setup wire</code> connects root folders, download clients, Prowlarr sync, recycle bin, and speed limits automatically."],
+      ]
     },
-    mediahub: {
-      name: "MediaHub MCP + 2-Min Watch Loop",
-      tags: [["127.0.0.1:8000", "ok"], ["256M RAM · 0.35 CPU", ""]],
-      layman: "<b>The single control desk and tireless night watchman.</b> Exposes 19 safe tools for your AI agent while running a deterministic (non-AI) loop every 2 minutes that rescues dead torrents and retries ungrabbed requests automatically.",
-      techTitle: "FastAPI MCP server, 19 tools, watch loop & trust model",
-      techHtml: `<div class="tech-grid">
-        <div class="kv"><div class="kv-k">19 MCP Tools (<code>app/mcp_server.py</code>)</div><div class="kv-v">Read: <code>status</code>, <code>problems</code>, <code>health</code>, <code>library</code>, <code>find</code>, <code>releases</code>, <code>search</code>, <code>history</code>, <code>taste</code>, <code>cleanup_candidates</code>, <code>deleted</code>. Act: <code>request</code>, <code>grab</code>, <code>fix</code>, <code>taste_record</code>, <code>set_rating</code>. Gated: <code>delete</code>, <code>delete_any</code>, <code>remove_blocklist</code>, <code>undo_delete</code>.</div></div>
-        <div class="kv"><div class="kv-k">Watch Loop (<code>app/watch.py</code>, 120s)</div><div class="kv-v">Zero-LLM fixed rules: rechecks near-complete stalls, swaps dead torrents (<code>MAX_SWAPS=2</code>), recovers reboot <code>missingFiles</code>, rescues ungrabbed requests (<code>1h&rarr;6h&rarr;24h</code> backoff), flags 12h crawls (<code>&lt;0.1 MB/s</code>), and escalates via alerts.</div></div>
-        <div class="kv"><div class="kv-k">Server-Enforced Guardrails</div><div class="kv-v"><code>DISK_GUARD_GB=50</code>, <code>5 requests/hr</code>, <code>2 agent grabs/item</code>, <code>untrusted</code> text fencing, server-issued opaque IDs, DNS-rebinding protection, and a 7-day <code>.recyclebin</code> undo window.</div></div>
-        <div class="kv"><div class="kv-k">Optional Release Judge</div><div class="kv-v">Supports an optional TypeSafe Jev classifier (<code>TYPESAFE_API_KEY</code>) to reject mismatched titles, episodes, or languages before swapping or grabbing a release.</div></div>
-      </div>`
+    "s-plex": {
+      name: "Plex (Playback Server)",
+      desc: "Scans imported files in <code>/media</code>, tracks watch history, generates intro/credits skip markers, and streams directly to TVs, phones, and browsers on your home network.",
+      subs: [
+        ["Home LAN streaming", "Published on port <code>32400</code> on your local network for Direct Play."],
+        ["Watch-state feedback", "MediaHub reads Plex watch history for taste polls and refuses to delete anything currently playing."],
+      ],
+      tech: [
+        ["Container", "<code>linuxserver/plex:1.43.4</code> (<code>VERSION=docker</code>, 1536M RAM / 2.00 CPU)."],
+        ["Cloud-safe prefs", "<code>plex-cloud-safe</code> disables <code>autoEmptyTrash</code> and deep nightly scans while running intro/credits scans immediately while files are still local."],
+      ]
     },
-    devices: {
-      name: "TVs, Phones & Browsers",
-      tags: [["LAN Direct Play", "ok"], ["Optional Remote Access", ""]],
-      layman: "<b>Your screens at home or away.</b> On home Wi-Fi, TVs and phones stream straight from Plex at full quality. Want remote access away from home? You choose if and how to expose it (e.g., via a private VPN mesh like Tailscale).",
-      techTitle: "LAN exposure & opt-in remote connectivity",
-      techHtml: `<div class="tech-grid">
-        <div class="kv"><div class="kv-k">Local-First Exposure</div><div class="kv-v">Only Plex (<code>0.0.0.0:32400</code>) listens on your LAN. Every admin UI and MCP port binds strictly to <code>127.0.0.1</code> so nothing is exposed to the internet by default.</div></div>
-        <div class="kv"><div class="kv-k">Opt-In Remote Access</div><div class="kv-v">See <code>docs/connect-remote.md</code> for reaching MediaHub or Plex remotely over a private mesh VPN or reverse proxy (with <code>MCP_ALLOWED_HOSTS</code> for DNS-rebinding checks).</div></div>
-      </div>`
+    "s-local": {
+      name: "Local Disk (MEDIA_ROOT)",
+      desc: "Holds active torrent downloads, newly imported files for 24 hours, the 50 GB cloud playback cache, and the 7-day recycle bin. Keeping active files local gives instant zero-copy hardlinks and fast Plex intro scanning.",
+      subs: [
+        ["Downloads & 24h imports", "qBittorrent writes to local <code>Downloads/</code> (never moved to cloud); finished files hardlink into <code>Shows/</code> or <code>Movies/</code>."],
+        ["50 GB local disk guard", "MediaHub monitors real local free space via <code>/local-media:ro</code> and stops requests below 50 GB free."],
+      ],
+      tech: [
+        ["Folder layout", "<code>Downloads/</code>, <code>Shows/</code>, <code>Movies/</code>, and <code>.recyclebin/</code> (7-day retention for <code>undo_delete()</code>)."],
+        ["VFS read cache", "When playing cloud-archived titles, rclone caches up to 50 GB of hot video chunks in the local <code>cloud-cache</code> Docker volume."],
+      ]
     },
-    arr: {
-      name: "Sonarr (TV) & Radarr (Movies)",
-      tags: [["127.0.0.1:8989 / :7878", "ok"], ["384M / 0.50 CPU each", ""]],
-      layman: "<b>Your librarians.</b> Sonarr tracks every season and episode of your TV shows; Radarr tracks movies. They ask Prowlarr to search, send the best match to qBittorrent, and neatly organize finished files into Plex using instant hardlinks.",
-      techTitle: "Config-as-code wiring, quality profiles & hardlinks",
-      techHtml: `<div class="tech-grid">
-        <div class="kv"><div class="kv-k">Pinned Containers &amp; Volumes</div><div class="kv-v"><code>linuxserver/sonarr:4.0.19</code> and <code>linuxserver/radarr:6.3.0</code>. App SQLite DBs live in fast ext4 Docker named volumes (<code>sonarr-config</code>, <code>radarr-config</code>); library mounted at <code>/media</code>.</div></div>
-        <div class="kv"><div class="kv-k">Automated Wiring (<code>setup wire</code>)</div><div class="kv-v">MediaHub's setup container automatically wires root folders, qBittorrent download clients (<code>Subfolder</code> layout), Prowlarr sync, and Plex refresh hooks. Instant hardlinks work because Downloads and Library share the same local filesystem branch.</div></div>
-      </div>`
+    "s-cloud": {
+      name: "Encrypted Cloud (rclone crypt + mergerfs)",
+      desc: "Turns Google Drive (or any rclone-supported cloud remote such as S3, B2, or OneDrive) into a client-side encrypted extension of your local <code>/media</code> folder. Files older than 24 hours upload automatically and free local disk space without changing paths in Plex.",
+      subs: [
+        ["Unified /media folder", "<code>mergerfs</code> overlays local disk on top of the mounted cloud remote so Plex, Sonarr, and Radarr see one continuous library."],
+        ["Client-side encryption", "<code>rclone crypt</code> encrypts both filenames and file contents before upload; your cloud provider never sees readable media."],
+        ["Zero-gap 30-min mover", "Uploads smallest titles first, refreshes the live FUSE cache, verifies exact remote byte size, and only then removes the local copy."],
+        ["Off-site backups & recovery", "<code>mh backup --offsite</code> mirrors verified app database archives to <code>_backups/</code>; <code>mh recovery-kit create</code> backs up your keys offline."],
+      ],
+      tech: [
+        ["Enable & setup", "Run <code>setup-cloud.sh</code> / <code>setup-cloud.ps1</code> (<code>--reconnect</code> refreshes OAuth safely), set <code>MEDIAHUB_CLOUD=rclone</code>, and cycle the stack with <code>mh down</code> then <code>mh up -d</code>."],
+        ["Google OAuth note", "Switch Google Cloud OAuth Audience from <strong>Testing</strong> to <strong>In production</strong> (<code>drive.file</code> scope) so refresh tokens do not expire every 7 days."],
+      ]
     },
-    prowlarr: {
+    "d-alerts": {
+      name: "Alerts (Optional)",
+      desc: "Sends notifications through Telegram or a webhook only when the 2-minute watch loop cannot fix a download, for weekly cleanup/pick prompts, or to deliver 6-digit confirmation codes for <code>delete_any</code>.",
+      subs: [],
+      tech: [
+        ["Configuration", "Set <code>NOTIFIER=none|telegram|webhook</code> in <code>~/.mediahub/secrets.env</code>. Stranger-written torrent text is never put into alerts."],
+        ["Diagnostics", "Last delivery result is logged (without secrets) to <code>data/notify-last.json</code> and checked by <code>health()</code>."],
+      ]
+    },
+    "d-arr": {
+      name: "Sonarr & Radarr",
+      desc: "Sonarr tracks TV series/seasons/episodes; Radarr tracks movies. They search through Prowlarr, send selected torrents to qBittorrent, and hardlink completed files into <code>Shows/</code> and <code>Movies/</code>.",
+      subs: [],
+      tech: [
+        ["Containers", "<code>linuxserver/sonarr:4.0.19</code> (<code>127.0.0.1:8989</code>) and <code>linuxserver/radarr:6.3.0</code> (<code>127.0.0.1:7878</code>), 384M / 0.50 CPU each."],
+        ["Recycle bin", "<code>setup wire</code> configures <code>/media/.recyclebin</code> with 7-day retention so <code>undo_delete()</code> works."],
+      ]
+    },
+    "d-prowlarr": {
       name: "Prowlarr + FlareSolverr",
-      tags: [["127.0.0.1:9696 / :8191", "ok"], ["Indexer Hub", ""]],
-      layman: "<b>The search desk &amp; browser proxy.</b> You add your own indexers once in Prowlarr and it shares them with Sonarr and Radarr. If an indexer uses a browser verification wall, FlareSolverr quietly solves it behind the scenes.",
-      techTitle: "Indexer management, release filters & proxy limits",
-      techHtml: `<div class="tech-grid">
-        <div class="kv"><div class="kv-k">Container Specs</div><div class="kv-v"><code>linuxserver/prowlarr:3.0.2</code> (384M / 0.50 CPU) + <code>ghcr.io/flaresolverr/flaresolverr:v3.5.2</code> (1 GB RAM, <code>shm_size: 512m</code>, 0.75 CPU, <code>MAX_CONCURRENT_SESSIONS=1</code>). MediaHub ships no indexers of its own.</div></div>
-        <div class="kv"><div class="kv-k">Smart Release Scoring</div><div class="kv-v"><code>releases()</code> and <code>search()</code> filter out CAMs, archives, junk, and non-English files, rank candidates by <code>seeders &times; indexer import track record</code>, and report exact <code>rejected_by</code> counts.</div></div>
-      </div>`
+      desc: "Prowlarr holds the indexers you choose to add and syncs them automatically to Sonarr and Radarr. FlareSolverr handles browser challenges for indexers tagged <code>flare</code>.",
+      subs: [],
+      tech: [
+        ["Containers", "<code>linuxserver/prowlarr:3.0.2</code> (<code>127.0.0.1:9696</code>) + <code>flaresolverr:v3.5.2</code> (<code>127.0.0.1:8191</code>, <code>MAX_CONCURRENT_SESSIONS=1</code>)."],
+        ["Indexer policy", "MediaHub ships no indexers and never adds or names trackers."],
+      ]
     },
-    qbit: {
-      name: "qBittorrent (Downloader)",
-      tags: [["127.0.0.1:8090", "ok"], ["512M · POSIX I/O", ""]],
-      layman: "<b>The delivery truck.</b> Downloads files locally at sensible default speed caps (2 MB/s down, 250 KB/s up) so it doesn't clog your internet connection, then automatically cleans up finished torrents after meeting seeding limits.",
-      techTitle: "Speed/seeding policy, POSIX I/O & boot wait guard",
-      techHtml: `<div class="tech-grid">
-        <div class="kv"><div class="kv-k">Default Policy (Checked by <code>health()</code>)</div><div class="kv-v"><code>linuxserver/qbittorrent:5.2.3</code>. Defaults: <code>2000 KiB/s</code> down, <code>250 KiB/s</code> up, ratio <code>2.0</code> or <code>7 days</code> seeding, <code>Subfolder</code> layout. Downloads stay in local <code>Downloads/</code> (never moved by cloud-mover).</div></div>
-        <div class="kv"><div class="kv-k">Cloud-Overlay Hardening</div><div class="kv-v">Uses <code>disk_io_type=2</code> (POSIX I/O) to avoid mmap corruption over FUSE/mergerfs, plus custom entrypoint <code>wait-cloud-mount.sh</code> (waits up to 180s for <code>/media/.cloud-mounted</code>) so reboots never trigger false <code>missingFiles</code>.</div></div>
-      </div>`
+    "d-qbit": {
+      name: "qBittorrent",
+      desc: "Downloads torrents into local <code>/media/Downloads</code> within configured bandwidth and seeding caps. Never touched by the cloud mover.",
+      subs: [],
+      tech: [
+        ["Container & policy", "<code>linuxserver/qbittorrent:5.2.3</code> (<code>127.0.0.1:8090</code>). Default caps: 2000/250 KiB/s, ratio 2.0 / 7 days, Subfolder layout."],
+        ["Cloud hardening", "Uses POSIX disk I/O (<code>disk_io_type=2</code>) and <code>wait-cloud-mount.sh</code> (waits up to 180s for <code>/media/.cloud-mounted</code> on boot)."],
+      ]
     },
-    plex: {
-      name: "Plex + Bazarr (Playback & Subtitles)",
-      tags: [["LAN :32400 · Bazarr :6767", "ok"], ["1536M + 384M", ""]],
-      layman: "<b>Your Netflix-style player &amp; subtitle finder.</b> Plex displays artwork, tracks watch progress, and creates skip-intro buttons. Bazarr automatically grabs matching subtitles for every show and movie.",
-      techTitle: "Cloud-safe Plex preferences & Bazarr specs",
-      techHtml: `<div class="tech-grid">
-        <div class="kv"><div class="kv-k">Cloud-Safe Tuning (<code>plex-cloud-safe.py</code>)</div><div class="kv-v">Sets <code>autoEmptyTrash=0</code> (mount glitches never wipe watch history), <code>ButlerTaskDeepMediaAnalysis=0</code> (no overnight full-cloud reads), <code>GenerateBIFFBehavior=never</code>, and intro/credits markers <code>asap</code> while imports are still local.</div></div>
-        <div class="kv"><div class="kv-k">Specs</div><div class="kv-v"><code>linuxserver/plex:1.43.4</code> (<code>VERSION=docker</code>, 1536M / 2.00 CPU) + <code>linuxserver/bazarr:v1.6.0</code> (384M / 0.50 CPU, <code>127.0.0.1:6767</code>).</div></div>
-      </div>`
+    "d-local": {
+      name: "Local Disk (MEDIA_ROOT)",
+      desc: "Stores active downloads and newly imported files for 24 hours so hardlinks are instant and Plex scans skip-intro markers at local disk speed.",
+      subs: [],
+      tech: [
+        ["Disk guard", "MediaHub checks real local free space via <code>/local-media:ro</code> and blocks new requests below 50 GB free."],
+        ["Folders", "<code>Downloads/</code>, <code>Shows/</code>, <code>Movies/</code>, and <code>.recyclebin/</code>."],
+      ]
     },
-    ssd: {
-      name: "Local Disk Tier (MEDIA_ROOT)",
-      tags: [["50 GB Hard Guard", "ok"], ["Downloads + 24h Staging", ""]],
-      layman: "<b>Your fast workbench.</b> Active downloads and newly imported shows land here first for instant hardlinks, fast Plex intro scanning, and immediate playback — before older titles offload to cloud storage.",
-      techTitle: "Dual-mount disk guard & folder layout",
-      techHtml: `<div class="tech-grid">
-        <div class="kv"><div class="kv-k">Local Folder Structure</div><div class="kv-v"><code>MEDIA_ROOT</code> holds <code>Downloads/</code> (always local), <code>Shows/</code> &amp; <code>Movies/</code> (24h staging before offload), and <code>.recyclebin/</code> (local portion of 7-day undo bin).</div></div>
-        <div class="kv"><div class="kv-k">Accurate Disk Guard</div><div class="kv-v">When cloud storage is enabled, MediaHub mounts <code>MEDIA_ROOT</code> separately at <code>/local-media:ro</code> (<code>LOCAL_DISK_PATH</code>) so the 50 GB guard always checks real local free space, never the pooled cloud total.</div></div>
-      </div>`
-    },
-    cloud: {
+    "d-cloud": {
       name: "mediahub-cloud (Optional Overlay)",
-      tags: [["MEDIAHUB_CLOUD=rclone", "ok"], ["Cycle Full Stack Together", "warn"]],
-      layman: "<b>The magic storage illusionist.</b> Stitches your fast local disk and encrypted cloud storage into one unified <code>/media</code> folder, moves 24-hour-old titles quietly every 30 minutes, and streams archived shows back on demand.",
-      techTitle: "rclone crypt + mergerfs + zero-gap mover",
-      techHtml: `<div class="tech-grid">
-        <div class="kv"><div class="kv-k">Container &amp; Mount Stack</div><div class="kv-v">Custom Debian image (<code>rclone 1.68.2</code>, <code>mergerfs</code>, <code>fuse3</code>, 512M / 1.00 CPU). Mounts encrypted remote at <code>/mnt/remote</code>, merges <code>/local:/mnt/remote</code> (<code>category.create=ff</code>) at <code>/mnt/merged</code>, and shares via <code>:rshared</code> &rarr; <code>:rslave</code>.</div></div>
-        <div class="kv"><div class="kv-k">VFS Cache &amp; Restart Rule</div><div class="kv-v"><code>--vfs-cache-mode full</code> with 50 GB / 168h local Docker volume <code>cloud-cache</code> (<code>32M&rarr;128M</code> chunks, <code>8M</code> read-ahead). Never restart <code>mediahub-cloud</code> alone — sibling <code>:rslave</code> mounts go stale; always cycle the whole stack.</div></div>
-      </div>`
+      desc: "Mounts your encrypted rclone remote, merges it with local <code>MEDIA_ROOT</code> at <code>/media</code> via mergerfs, and runs the 30-minute mover for files older than 24 hours.",
+      subs: [],
+      tech: [
+        ["Container", "<code>mediahub-cloud:local</code> (<code>rclone 1.68.2</code>, <code>mergerfs</code>, <code>fuse3</code>, 512M RAM / 1.00 CPU)."],
+        ["Restart rule", "Never restart <code>mediahub-cloud</code> alone; cycle the full stack with <code>mh down</code> then <code>mh up -d</code>."],
+      ]
     },
-    remote: {
+    "d-remote": {
       name: "Encrypted Cloud Remote",
-      tags: [["Client-Side Encrypted", "ok"], ["Google Drive + Any rclone", ""]],
-      layman: "<b>Your expandable off-site vault.</b> Stores your long-term library completely encrypted with your own keys — your cloud provider only sees unreadable scrambled files. Deleted titles move server-side into a 7-day recycle bin.",
-      techTitle: "Zero-knowledge rclone crypt & sentinel verification",
-      techHtml: `<div class="tech-grid">
-        <div class="kv"><div class="kv-k">Zero-Knowledge Storage</div><div class="kv-v">First-class automated setup for <b>Google Drive + rclone crypt</b> (with <code>drive.file</code> least-privilege scope), and works with any rclone crypt remote you configure in <code>~/.mediahub/rclone.conf</code> (S3/B2, OneDrive, Dropbox, SFTP, etc.). Keys never leave your host.</div></div>
-        <div class="kv"><div class="kv-k">Sentinel &amp; Server-Side Undo</div><div class="kv-v"><code>.cloud-mounted</code> lives exclusively on the cloud remote (never locally) so health checks and <code>cloud-mover.sh</code> prove the remote is live. Deletes rename server-side into <code>.recyclebin/</code> without re-downloading.</div></div>
-      </div>`
+      desc: "Stores offloaded media files and optional off-site volume backups with client-side filename and content encryption via <code>rclone crypt</code>. Works with Google Drive or any rclone backend.",
+      subs: [],
+      tech: [
+        ["Setup & reconnect", "Use <code>setup-cloud.sh</code> / <code>setup-cloud.ps1</code> (<code>--reconnect</code> refreshes OAuth safely without touching crypt keys)."],
+        ["Key backup", "Back up <code>~/.mediahub/rclone.conf</code> offline using <code>mh recovery-kit create</code>."],
+      ]
     }
   };
 
-  // ---- GENERIC SCENARIO ANIMATIONS ----
+  // ---- WORKFLOW SCENARIOS (mapped cleanly to both Simple 6-block & All-containers diagrams) ----
   const SCENARIOS = {
     request: {
-      color: "var(--ch1)",
+      color: "var(--c1)",
       steps: [
-        { edge: "e-owner-agent", nodes: ["owner", "agent"], rev: false, label: "Step 1 / 6 · Ask in Plain English", text: "You tell your AI agent: \"Get me season 1 of Night Shift Nine.\" The agent checks whether it's already in Plex, confirms the seasons, and checks estimated size." },
-        { edge: "e-agent-mh", nodes: ["agent", "mediahub"], rev: false, label: "Step 2 / 6 · Safety Gate", text: "The agent calls MediaHub's request() tool over localhost MCP. MediaHub enforces the 50 GB local disk guard and 5-requests/hour rate limit before proceeding." },
-        { edge: "e-mh-arr", nodes: ["mediahub", "arr"], rev: false, label: "Step 3 / 6 · Librarians", text: "MediaHub adds the show to Sonarr (or movie to Radarr) with your chosen quality profile and triggers an automated search." },
-        { edge: "e-arr-prowl", nodes: ["arr", "prowlarr"], rev: false, label: "Step 4 / 6 · Search Indexers", text: "Sonarr queries your indexers through Prowlarr (routing through FlareSolverr if a site uses a browser check) to pick a healthy release." },
-        { edge: "e-arr-qbit", nodes: ["arr", "qbit"], rev: false, label: "Step 5 / 6 · Fast Local Download", text: "qBittorrent downloads the files onto your fast local disk (MEDIA_ROOT/Downloads) within speed caps using corruption-safe POSIX disk I/O." },
-        { edge: "e-arr-plex", nodes: ["arr", "plex", "ssd"], rev: false, label: "Step 6 / 6 · Ready to Watch!", text: "Sonarr hardlinks the finished episodes into Shows/ in 0 seconds (0 extra disk space!), Bazarr downloads subtitles, and Plex scans skip-intro markers right away." }
+        { sEdge: "se-agent-mh", sNodes: ["s-agent", "s-mediahub"], dEdge: "de-agent-mh", dNodes: ["s-agent", "s-mediahub"], rev: false,
+          label: "Step 1 / 4 · Request & safety check",
+          text: "You ask your agent for a show or movie (with explicit seasons for TV). MediaHub checks the 50 GB local disk guard and 5-requests/hour limit." },
+        { sEdge: "se-mh-apps", sNodes: ["s-mediahub", "s-apps"], dEdge: "de-mh-arr", dNodes: ["s-mediahub", "d-arr", "d-prowlarr"], rev: false,
+          label: "Step 2 / 4 · Search & queue",
+          text: "MediaHub adds the title to Sonarr or Radarr, which queries your Prowlarr indexers and sends the selected torrent to qBittorrent." },
+        { sEdge: "se-apps-local", sNodes: ["s-apps", "s-local"], dEdge: "de-qbit-local", dNodes: ["d-qbit", "d-arr", "d-local"], rev: false,
+          label: "Step 3 / 4 · Download & hardlink locally",
+          text: "qBittorrent downloads to local Downloads/. When finished, Sonarr or Radarr creates a zero-copy hardlink into local Shows/ or Movies/ and Bazarr fetches subtitles." },
+        { sEdge: "se-local-plex", sNodes: ["s-local", "s-plex"], dEdge: "de-cloud-plex", dNodes: ["d-local", "d-cloud", "s-plex"], rev: false,
+          label: "Step 4 / 4 · Ready in Plex (offloads after 24h)",
+          text: "Plex scans the new file at local disk speed via /media and builds intro/credits skip markers. After 24 hours, the file offloads automatically to encrypted cloud storage." }
       ]
     },
     heal: {
-      color: "var(--ch4)",
+      color: "var(--c4)",
       steps: [
-        { edge: "e-mh-qbit", nodes: ["mediahub", "qbit"], rev: false, label: "Step 1 / 5 · 2-Min Watch Loop", text: "Every 2 minutes (using zero AI tokens), MediaHub's watch loop inspects qBittorrent and *arr queues to spot stalled, dead, or errored downloads." },
-        { edge: "e-mh-arr", nodes: ["mediahub", "arr", "prowlarr"], rev: false, label: "Step 2 / 5 · Filter & Rank Swap", text: "Dead swarm? MediaHub filters out CAMs, archives, and junk, scores candidates by seeders × indexer import track record (plus optional Jev title judge), and swaps automatically (up to 2 tries)." },
-        { edge: "e-mh-alerts", nodes: ["mediahub", "alerts"], rev: false, label: "Step 3 / 5 · Escalate Only When Stuck", text: "If auto-swaps or rescue retries (1h → 6h → 24h backoff) still can't find a healthy copy, MediaHub sends one clean alert via Telegram or Webhook." },
-        { edge: "e-alerts-agent", nodes: ["alerts", "agent"], rev: false, label: "Step 4 / 5 · AI Alternate Search", text: "Your AI agent can call search() with alternate titles, years, or original-language names and grab() a replacement (capped at 2 agent grabs per item)." },
-        { edge: "e-owner-agent", nodes: ["agent", "owner"], rev: true, label: "Step 5 / 5 · Clear Summary", text: "The agent explains what went wrong and what it swapped — or presents the best available options if human judgement is needed." }
-      ]
-    },
-    cloud: {
-      color: "var(--ch2)",
-      steps: [
-        { edge: "e-qbit-ssd", nodes: ["qbit", "ssd"], rev: false, label: "Step 1 / 4 · 24h Local Staging", text: "New imports stay on your fast local disk for 24 hours (CLOUD_MIN_AGE=24h) while Plex generates intro/credits skip markers and handles immediate playback." },
-        { edge: "e-ssd-cloud", nodes: ["ssd", "cloud"], rev: false, label: "Step 2 / 4 · Smallest-First Offload", text: "Every 30 minutes, cloud-mover.sh picks the smallest movie or season older than 24h (never touching Downloads/) and feeds it to rclone crypt." },
-        { edge: "e-cloud-remote", nodes: ["cloud", "remote"], rev: false, label: "Step 3 / 4 · Client-Side Encryption", text: "rclone encrypts both filenames and 64 MB video chunks locally before uploading to your cloud remote at scheduled bandwidth limits (e.g. 1 MB/s day / 4 MB/s night)." },
-        { edge: "e-cloud-plex", nodes: ["cloud", "plex", "ssd"], rev: false, label: "Step 4 / 4 · Zero-Gap Swap", text: "The mover refreshes the live FUSE cache, checks exact byte-size equality on the remote, and only then removes the local copy. Plex's /media path never changes!" }
+        { sEdge: "se-mh-apps", sNodes: ["s-mediahub", "s-apps"], dEdge: "de-mh-qbit", dNodes: ["s-mediahub", "d-qbit"], rev: false,
+          label: "Step 1 / 3 · 2-minute check",
+          text: "Every 2 minutes (without using an LLM), MediaHub inspects qBittorrent and *arr queues for stalled, dead, or errored downloads." },
+        { sEdge: "se-mh-apps", sNodes: ["s-mediahub", "s-apps"], dEdge: "de-mh-arr", dNodes: ["s-mediahub", "d-arr", "d-prowlarr"], rev: false,
+          label: "Step 2 / 3 · Filter & auto-swap",
+          text: "If a torrent is dead or stalled past 40 minutes, MediaHub filters out junk releases, ranks healthy candidates by seeders and indexer track record, and swaps automatically (up to 2 tries)." },
+        { sEdge: "se-agent-mh", sNodes: ["s-mediahub", "s-agent"], dEdge: "de-mh-alerts", dNodes: ["s-mediahub", "d-alerts", "s-agent"], rev: true,
+          label: "Step 3 / 3 · Escalate only if still stuck",
+          text: "If automated swaps and retries cannot resolve it, MediaHub logs a problem and sends one alert so you or your agent can run an alternate search." }
       ]
     },
     stream: {
-      color: "var(--ch3)",
+      color: "var(--c3)",
       steps: [
-        { edge: "e-plex-devices", nodes: ["devices", "plex"], rev: true, label: "Step 1 / 4 · Hit Play", text: "Press Play on your TV, phone, or browser over your home LAN (:32400) — or over your own optional private remote tunnel." },
-        { edge: "e-cloud-plex", nodes: ["plex", "cloud"], rev: true, label: "Step 2 / 4 · Seamless Lookup", text: "Plex reads the video from /media. mergerfs checks your local disk first; if the file already offloaded to the cloud, it routes the read transparently to rclone." },
-        { edge: "e-cloud-remote", nodes: ["cloud", "remote"], rev: true, label: "Step 3 / 4 · Decrypt & VFS Cache", text: "rclone pulls 32–128 MB encrypted chunks with 8 MB read-ahead from your cloud remote, decrypts them locally, and caches hot chunks in the 50 GB cloud-cache volume." },
-        { edge: "e-plex-devices", nodes: ["plex", "devices"], rev: false, label: "Step 4 / 4 · Smooth Playback", text: "Plex streams directly to your screen with Bazarr subtitles and pre-scanned intro/credits skip markers already in place." }
+        { sEdge: "se-local-cloud", sNodes: ["s-cloud", "s-local"], dEdge: "de-cloud-remote", dNodes: ["d-remote", "d-cloud"], rev: true,
+          label: "Step 1 / 3 · Decrypt on demand (for cloud files)",
+          text: "If a title has already offloaded to Encrypted Cloud, rclone fetches and decrypts 32–128 MB chunks on demand into the 50 GB local VFS cache." },
+        { sEdge: "se-local-plex", sNodes: ["s-local", "s-plex"], dEdge: "de-cloud-plex", dNodes: ["d-local", "d-cloud", "s-plex"], rev: false,
+          label: "Step 2 / 3 · Stream seamlessly from /media",
+          text: "Plex reads from /media without needing to know whether bytes came from local disk or encrypted cloud, streaming directly to your TVs and phones." },
+        { sEdge: "se-mh-plex", sNodes: ["s-plex", "s-mediahub"], dEdge: "de-mh-plex", dNodes: ["s-plex", "s-mediahub"], rev: true,
+          label: "Step 3 / 3 · Track watch history",
+          text: "MediaHub reads Plex watch state to block deletes while playing, identify watched cleanup candidates, and run taste polls." }
       ]
     },
     delete: {
-      color: "var(--ch5)",
+      color: "var(--c5)",
       steps: [
-        { edge: "e-owner-agent", nodes: ["owner", "agent"], rev: false, label: "Step 1 / 5 · Explicit Owner Request", text: "You name a specific title to delete (or pick from cleanup_candidates: watched, idle >14 days, never rated 'loved'). Agents never delete unnamed titles." },
-        { edge: "e-mh-alerts", nodes: ["mediahub", "alerts"], rev: false, label: "Step 2 / 5 · Human Confirmation Gate", text: "MediaHub checks nothing is currently playing in Plex. Claude Code shows a native Confirm form; delete_any sends a single-use 6-digit code through your alert channel." },
-        { edge: "e-agent-mh", nodes: ["agent", "mediahub"], rev: false, label: "Step 3 / 5 · Server-Validated Delete", text: "Once confirmed, MediaHub validates the server-issued item_id against live state, logs the reason, and removes the title from Sonarr/Radarr." },
-        { edge: "e-mh-cloud", nodes: ["mediahub", "cloud", "remote"], rev: false, label: "Step 4 / 5 · Server-Side Recycle Bin", text: "Instead of permanent deletion, files move into /media/.recyclebin (a server-side cloud rename with zero download!) for 7 days." },
-        { edge: "e-cloud-plex", nodes: ["cloud", "plex"], rev: false, label: "Step 5 / 5 · 1-Click 7-Day Undo", text: "Changed your mind within 7 days? Ask for undo_delete() — MediaHub moves the files back, re-adds the title to Sonarr/Radarr, and rescans Plex automatically." }
+        { sEdge: "se-agent-mh", sNodes: ["s-agent", "s-mediahub"], dEdge: "de-agent-mh", dNodes: ["s-agent", "s-mediahub"], rev: false,
+          label: "Step 1 / 3 · Explicit confirmation",
+          text: "You name a title to remove. Claude Code requires a native confirmation form; delete_any defaults to a single-use 6-digit code sent via your alert channel." },
+        { sEdge: "se-mh-plex", sNodes: ["s-mediahub", "s-plex"], dEdge: "de-mh-plex", dNodes: ["s-mediahub", "s-plex"], rev: false,
+          label: "Step 2 / 3 · Active-playback guard",
+          text: "MediaHub checks Plex first and refuses to delete anything currently playing." },
+        { sEdge: "se-mh-local", sNodes: ["s-mediahub", "s-local", "s-cloud"], dEdge: "de-mh-arr", dNodes: ["s-mediahub", "d-arr", "d-local"], rev: false,
+          label: "Step 3 / 3 · 7-day recycle bin & undo",
+          text: "Files move into /media/.recyclebin (server-side rename for cloud files, zero re-download) for 7 days. undo_delete() restores them back into Sonarr/Radarr and Plex." }
+      ]
+    },
+    cloud: {
+      color: "var(--c2)",
+      steps: [
+        { sEdge: "se-apps-local", sNodes: ["s-apps", "s-local"], dEdge: "de-local-cloud", dNodes: ["d-local", "d-cloud"], rev: false,
+          label: "Step 1 / 3 · Stage locally for 24 hours",
+          text: "New imports stay on Local Disk for 24 hours (CLOUD_MIN_AGE=24h) while Plex scans skip-intro markers. Active Downloads/ are never moved." },
+        { sEdge: "se-local-cloud", sNodes: ["s-local", "s-cloud"], dEdge: "de-cloud-remote", dNodes: ["d-cloud", "d-remote"], rev: false,
+          label: "Step 2 / 3 · Encrypt, upload & verify byte size",
+          text: "Every 30 minutes, mover.sh encrypts aged files via rclone crypt, uploads smallest titles first, refreshes the FUSE cache, and verifies exact byte size on Encrypted Cloud." },
+        { sEdge: "se-local-plex", sNodes: ["s-cloud", "s-local", "s-plex"], dEdge: "de-cloud-plex", dNodes: ["d-cloud", "s-plex"], rev: false,
+          label: "Step 3 / 3 · Free local disk — Plex stays seamless",
+          text: "Only after verification succeeds is the local copy removed. Because mergerfs keeps /media paths identical, Plex plays archived titles from Encrypted Cloud on demand." }
       ]
     }
   };
 
+  let viewMode = "detail";
   let curSc = "request";
   let curIdx = 0;
   let playing = true;
   let stepStart = performance.now();
-  const STEP_MS = 3500;
+  const STEP_MS = 4200;
 
-  const archSvg = document.getElementById("archSvg");
-  const packet = document.getElementById("packet");
+  const simpleSvg = document.getElementById("simpleSvg");
+  const detailSvg = document.getElementById("detailSvg");
+  const simplePacket = document.getElementById("simplePacket");
+  const detailPacket = document.getElementById("detailPacket");
   const narrStep = document.getElementById("narrStep");
   const narrText = document.getElementById("narrText");
   const stepDots = document.getElementById("stepDots");
   const btnPlay = document.getElementById("btnPlay");
+  const btnSimple = document.getElementById("btnSimple");
+  const btnDetail = document.getElementById("btnDetail");
+
+  function activeSvg() { return viewMode === "simple" ? simpleSvg : detailSvg; }
+  function activePacket() { return viewMode === "simple" ? simplePacket : detailPacket; }
 
   function renderStep() {
     const sc = SCENARIOS[curSc];
     const st = sc.steps[curIdx];
-    archSvg.style.setProperty("--flow-color", sc.color);
+    const svg = activeSvg();
+    const edgeId = viewMode === "simple" ? st.sEdge : st.dEdge;
+    const nodeIds = viewMode === "simple" ? st.sNodes : st.dNodes;
 
-    document.querySelectorAll(".edge").forEach(el => {
-      el.classList.remove("active", "dim");
-      if (el.id === st.edge) el.classList.add("active");
-      else el.classList.add("dim");
+    svg.style.setProperty("--flow-color", sc.color);
+    svg.querySelectorAll(".edge").forEach(e => {
+      e.classList.remove("active", "dim");
+      if (e.id === edgeId) e.classList.add("active");
+      else e.classList.add("dim");
     });
-
-    document.querySelectorAll(".node-g").forEach(g => {
+    svg.querySelectorAll(".node-g").forEach(g => {
       g.classList.remove("lit", "dim");
-      if (st.nodes.includes(g.dataset.node)) g.classList.add("lit");
+      if (nodeIds.includes(g.dataset.node)) g.classList.add("lit");
       else g.classList.add("dim");
     });
 
@@ -1561,40 +1483,50 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--bg-mut
     narrText.textContent = st.text;
 
     stepDots.innerHTML = sc.steps.map((_, i) =>
-      `<span class="sdot" data-i="${i}" style="${i <= curIdx ? "background:" + sc.color + (i < curIdx ? ";opacity:0.45" : "") : ""}"></span>`
+      `<span class="sdot" data-i="${i}" style="${i === curIdx ? "background:" + sc.color : ""}"></span>`
     ).join("");
     stepDots.querySelectorAll(".sdot").forEach(d => {
-      d.addEventListener("click", () => {
-        curIdx = Number(d.dataset.i);
-        stepStart = performance.now();
-        renderStep();
-      });
+      d.addEventListener("click", () => { curIdx = Number(d.dataset.i); stepStart = performance.now(); renderStep(); });
     });
-
-    packet.setAttribute("fill", sc.color);
-    packet.setAttribute("opacity", "1");
     stepStart = performance.now();
   }
 
   function tick(now) {
     const sc = SCENARIOS[curSc];
     const st = sc.steps[curIdx];
-    const pathEl = document.getElementById(st.edge);
-    if (pathEl) {
-      const len = pathEl.getTotalLength();
-      const elapsed = now - stepStart;
-      const frac = Math.min(1, (elapsed % 1750) / 1750);
-      const t = st.rev ? (1 - frac) : frac;
-      const pt = pathEl.getPointAtLength(t * len);
-      packet.setAttribute("cx", pt.x.toFixed(1));
-      packet.setAttribute("cy", pt.y.toFixed(1));
-      if (playing && elapsed >= STEP_MS) {
-        curIdx = (curIdx + 1) % sc.steps.length;
-        renderStep();
-      }
+    const edgeId = viewMode === "simple" ? st.sEdge : st.dEdge;
+    const path = document.getElementById(edgeId);
+    const pkt = activePacket();
+    const otherPkt = viewMode === "simple" ? detailPacket : simplePacket;
+    otherPkt.setAttribute("opacity", "0");
+
+    if (path && pkt) {
+      const len = path.getTotalLength();
+      const prog = ((now - stepStart) % 1800) / 1800;
+      const dist = st.rev ? len * (1 - prog) : len * prog;
+      const pt = path.getPointAtLength(dist);
+      pkt.setAttribute("cx", pt.x);
+      pkt.setAttribute("cy", pt.y);
+      pkt.setAttribute("fill", sc.color);
+      pkt.setAttribute("opacity", "0.95");
+    }
+    if (playing && now - stepStart >= STEP_MS) {
+      curIdx = (curIdx + 1) % sc.steps.length;
+      renderStep();
     }
     requestAnimationFrame(tick);
   }
+
+  function setView(mode) {
+    viewMode = mode;
+    btnSimple.setAttribute("aria-pressed", String(mode === "simple"));
+    btnDetail.setAttribute("aria-pressed", String(mode === "detail"));
+    simpleSvg.classList.toggle("hidden", mode !== "simple");
+    detailSvg.classList.toggle("hidden", mode !== "detail");
+    renderStep();
+  }
+  btnSimple.addEventListener("click", () => setView("simple"));
+  btnDetail.addEventListener("click", () => setView("detail"));
 
   document.querySelectorAll(".sc-btn").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -1624,17 +1556,44 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--bg-mut
     stepStart = performance.now();
   });
 
-  function selectNode(id) {
-    const d = NODES[id];
-    if (!d) return;
-    document.querySelectorAll(".node-g").forEach(g => g.classList.toggle("selected", g.dataset.node === id));
-    document.getElementById("inspName").textContent = d.name;
-    document.getElementById("inspTags").innerHTML = d.tags.map(([t, cls]) => `<span class="tag ${cls}">${t}</span>`).join(" ");
-    document.getElementById("inspLayman").innerHTML = d.layman;
-    document.getElementById("inspTechTitle").textContent = d.techTitle;
-    document.getElementById("inspTechBody").innerHTML = d.techHtml;
+  // ---- CLICK-TO-INSPECT DRAWER (closed by default) ----
+  const inspEl = document.getElementById("inspector");
+  const promptEl = document.getElementById("inspPrompt");
+  const inspTech = document.getElementById("inspTech");
+  let selectedId = null;
+
+  function closeInspector() {
+    selectedId = null;
+    inspEl.classList.add("hidden");
+    promptEl.classList.remove("hidden");
+    document.querySelectorAll(".node-g").forEach(g => g.classList.remove("selected"));
   }
 
+  function selectNode(id) {
+    if (selectedId === id) { closeInspector(); return; }
+    const d = NODES[id];
+    if (!d) return;
+    selectedId = id;
+    document.querySelectorAll(".node-g").forEach(g => g.classList.toggle("selected", g.dataset.node === id));
+    document.getElementById("inspName").textContent = d.name;
+    document.getElementById("inspDesc").innerHTML = d.desc;
+    const subEl = document.getElementById("inspSub");
+    if (d.subs && d.subs.length) {
+      subEl.style.display = "grid";
+      subEl.innerHTML = d.subs.map(([k, v]) => `<div class="sub-item"><b>${k}</b><span>${v}</span></div>`).join("");
+    } else {
+      subEl.style.display = "none";
+      subEl.innerHTML = "";
+    }
+    document.getElementById("inspTechBody").innerHTML = `<div class="kv-grid">${
+      d.tech.map(([k, v]) => `<div class="kv"><div class="kv-k">${k}</div><div class="kv-v">${v}</div></div>`).join("")
+    }</div>`;
+    inspTech.open = false;
+    promptEl.classList.add("hidden");
+    inspEl.classList.remove("hidden");
+  }
+
+  document.getElementById("inspClose").addEventListener("click", closeInspector);
   document.querySelectorAll(".node-g").forEach(g => {
     g.addEventListener("click", () => selectNode(g.dataset.node));
     g.addEventListener("keydown", e => {
@@ -1642,78 +1601,49 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--bg-mut
     });
   });
 
-  // ---- SECTION 2: HYBRID CLOUD LIFECYCLE SIMULATOR ----
+  // ---- SECTION 2: CLOUD FILE LIFECYCLE ----
   const STAGES = [
     {
-      dl: ["NightShiftNine.S01E01.mkv", "live", "has-file"],
-      lib: ["empty", "", ""],
-      cache: ["standby", "", ""],
-      rem: ["not uploaded", "", ""],
-      bin: ["empty", "", ""],
-      arrow: "&#8987;",
-      crypto: "Waiting<br>(local only)",
-      glow: "local",
-      text: "<strong>Stage 1 · Local download:</strong> qBittorrent writes chunks straight into local <code>MEDIA_ROOT/Downloads</code> using FUSE-safe POSIX I/O. The cloud mover is hard-coded to <em>never</em> touch <code>Downloads/</code>, so seeding torrents stay 100% local."
+      dl: ["S01E01.mkv", "live", "has-file"], lib: ["empty", "", ""], cache: ["idle", "", ""],
+      rem: ["not uploaded", "", ""], bin: ["empty", "", ""],
+      arrow: "&#8595;", crypto: "Local only", glow: "local",
+      text: "<strong>Step 1 · Download:</strong> qBittorrent writes chunks to local <code>MEDIA_ROOT/Downloads</code> using POSIX disk I/O. The cloud mover never touches <code>Downloads/</code>."
     },
     {
-      dl: ["NightShiftNine.S01E01 (seeding)", "live", "has-file"],
-      lib: ["S01E01.mkv (hardlink!)", "live", "has-file"],
-      cache: ["standby", "", ""],
-      rem: ["not uploaded", "", ""],
-      bin: ["empty", "", ""],
-      arrow: "&#9889;",
-      crypto: "0 extra GB<br>hardlink",
-      glow: "local",
-      text: "<strong>Stage 2 · Instant zero-copy import:</strong> Sonarr/Radarr create a <strong>hardlink</strong> in local <code>Shows/</code>. Both folders point to the exact same bytes on disk — instant import, zero duplicate storage, and uninterrupted seeding."
+      dl: ["S01E01 (seeding)", "live", "has-file"], lib: ["S01E01.mkv (hardlink)", "live", "has-file"], cache: ["idle", "", ""],
+      rem: ["not uploaded", "", ""], bin: ["empty", "", ""],
+      arrow: "&#8644;", crypto: "Hardlink (0 extra GB)", glow: "local",
+      text: "<strong>Step 2 · Hardlink import:</strong> Sonarr or Radarr creates a hardlink in local <code>Shows/</code>. Both folders point to the same bytes on disk while seeding continues."
     },
     {
-      dl: ["seeding (until 7d / 2.0)", "", ""],
-      lib: ["S01E01.mkv (24h hold)", "live", "has-file"],
-      cache: ["standby", "", ""],
-      rem: ["not uploaded", "", ""],
-      bin: ["empty", "", ""],
-      arrow: "&#128269;",
-      crypto: "Plex scans<br>intros ASAP",
-      glow: "local",
-      text: "<strong>Stage 3 · 24-hour local staging:</strong> The file stays on fast local disk for 24 hours (<code>CLOUD_MIN_AGE=24h</code>). Plex computes intro &amp; credits skip markers at local speed, Bazarr fetches subtitles, and immediate playback is instant."
+      dl: ["seeding", "", ""], lib: ["S01E01.mkv (24h hold)", "live", "has-file"], cache: ["idle", "", ""],
+      rem: ["not uploaded", "", ""], bin: ["empty", "", ""],
+      arrow: "24h", crypto: "Plex scans locally", glow: "local",
+      text: "<strong>Step 3 · 24-hour local hold:</strong> The file stays local for 24 hours (<code>CLOUD_MIN_AGE=24h</code>) so Plex generates intro/credits skip markers and Bazarr fetches subtitles at local disk speed."
     },
     {
-      dl: ["cleaned after seed", "", ""],
-      lib: ["cleared (local space freed!)", "", ""],
-      cache: ["standby", "", ""],
-      rem: ["x8f3a9...enc (encrypted)", "enc", "has-enc"],
-      arrow: "&#10140;",
-      crypto: "Encrypted &amp;<br>byte-verified",
-      glow: "cloud",
-      text: "<strong>Stage 4 · Zero-gap cloud offload:</strong> After 24h, <code>cloud-mover.sh</code> encrypts and uploads the episode, refreshes the live FUSE directory cache via RC, checks exact byte-size match on the remote, and <em>only then</em> deletes the local file. Plex never sees it blink."
+      dl: ["cleaned after seed", "", ""], lib: ["local copy removed", "", ""], cache: ["idle", "", ""],
+      rem: ["encrypted bytes", "enc", "has-enc"], bin: ["empty", "", ""],
+      arrow: "&#8594;", crypto: "Encrypted &amp; verified", glow: "cloud",
+      text: "<strong>Step 4 · Encrypted upload:</strong> After 24h, <code>mover.sh</code> encrypts and uploads the file via rclone crypt, refreshes the FUSE cache, verifies exact remote byte size, and then deletes the local copy."
     },
     {
-      dl: ["empty", "", ""],
-      lib: ["(served via mergerfs)", "", ""],
-      cache: ["Hot chunks cached (<=50G)", "enc", "has-enc"],
-      rem: ["x8f3a9...enc (source)", "enc", "has-enc"],
-      arrow: "&#11013;",
-      crypto: "Decrypting<br>on the fly",
-      glow: "cloud",
-      text: "<strong>Stage 5 · Streaming back on demand:</strong> Weeks later you hit Play. Plex reads <code>/media/Shows/...</code>; mergerfs routes it to rclone, which streams &amp; decrypts 32–128 MB chunks into the 50 GB <code>cloud-cache</code> volume for smooth playback and scrubbing."
+      dl: ["empty", "", ""], lib: ["served via /media", "", ""], cache: ["active chunks cached", "enc", "has-enc"],
+      rem: ["encrypted source", "enc", "has-enc"], bin: ["empty", "", ""],
+      arrow: "&#8592;", crypto: "Decrypted on read", glow: "cloud",
+      text: "<strong>Step 5 · Stream on demand:</strong> When Plex plays the file later, mergerfs routes reads from <code>/media</code> to rclone, which decrypts chunks into the 50 GB local <code>cloud-cache</code> volume."
     },
     {
-      dl: ["empty", "", ""],
-      lib: ["removed from Plex", "", ""],
-      cache: ["evicts naturally", "", ""],
-      rem: ["renamed server-side", "", ""],
-      bin: ["S01E01.mkv (7d undo)", "bin", "has-bin"],
-      arrow: "&#9851;",
-      crypto: "Server-side<br>rename (0 DL)",
-      glow: "cloud",
-      text: "<strong>Stage 6 · Safe delete &amp; 7-day undo:</strong> Deleting a title renames it server-side into <code>.recyclebin/</code> on your cloud remote (zero re-download). Ask for <code>undo_delete()</code> within 7 days and MediaHub restores it back into Plex automatically."
+      dl: ["empty", "", ""], lib: ["removed from Plex", "", ""], cache: ["evicts naturally", "", ""],
+      rem: ["renamed server-side", "", ""], bin: ["S01E01.mkv (7d undo)", "bin", "has-bin"],
+      arrow: "&#8634;", crypto: "Server-side rename", glow: "cloud",
+      text: "<strong>Step 6 · Delete &amp; 7-day undo:</strong> Deleting a title renames it server-side into <code>.recyclebin/</code> without re-downloading. Calling <code>undo_delete()</code> within 7 days restores it to Plex."
     }
   ];
 
   function setSlot(slotId, chipId, [txt, chipCls, slotCls]) {
-    const slot = document.getElementById(slotId);
+    document.getElementById(slotId).className = "slot" + (slotCls ? " " + slotCls : "");
     const chip = document.getElementById(chipId);
-    slot.className = "slot" + (slotCls ? " " + slotCls : "");
     chip.className = "fchip" + (chipCls ? " " + chipCls : "");
     chip.textContent = txt;
   }
@@ -1726,7 +1656,7 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--bg-mut
     setSlot("slotCache", "chipCache", s.cache);
     setSlot("slotRem", "chipRem", s.rem);
     setSlot("slotBin", "chipBin", s.bin);
-    document.getElementById("closetArrow").innerHTML = s.arrow;
+    document.getElementById("storageArrow").innerHTML = s.arrow;
     document.getElementById("cryptoBadge").innerHTML = s.crypto;
     document.getElementById("boxLocal").className = "disk-box" + (s.glow === "local" ? " glow-local" : "");
     document.getElementById("boxCloud").className = "disk-box" + (s.glow === "cloud" ? " glow-cloud" : "");
@@ -1737,15 +1667,6 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--bg-mut
     btn.addEventListener("click", () => renderStage(Number(btn.dataset.stage)));
   });
 
-  const toggleAllBtn = document.getElementById("toggleAllBtn");
-  toggleAllBtn.addEventListener("click", () => {
-    const boxes = Array.from(document.querySelectorAll("#deepDives details.tech"));
-    const anyClosed = boxes.some(d => !d.open);
-    boxes.forEach(d => { d.open = anyClosed; });
-    toggleAllBtn.textContent = anyClosed ? "Collapse all" : "Expand all";
-  });
-
-  selectNode("mediahub");
   renderStep();
   renderStage(0);
   requestAnimationFrame(tick);

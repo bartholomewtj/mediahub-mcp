@@ -1,5 +1,5 @@
 # Read-only self-diagnostics for MediaHub. Changes nothing.
-# Combines health-host.ps1, GET /api/checks, and optional `mh run --rm -T setup check`,
+# Combines health-host.ps1, GET /api/checks, and optional `mh run --rm --no-deps -T setup check`,
 # then prints a concise summary with 1-line actionable fix hints for every failing check.
 #
 #   .\compose\mh.ps1 doctor
@@ -126,7 +126,7 @@ try {
 
 # 3. Optional setup drift check
 if (-not $SkipSetup -and $stackMode -eq 'full') {
-    $setupLines = @(& $mh run --rm -T setup check 2>&1 | ForEach-Object { "$_" })
+    $setupLines = @(& $mh run --rm --no-deps -T setup check 2>&1 | ForEach-Object { "$_" })
     $setupRc = $LASTEXITCODE
     $drifts = @()
     $fails = @()

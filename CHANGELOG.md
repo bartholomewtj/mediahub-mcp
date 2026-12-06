@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.1 — 2026-12-06
+
+Interactive architecture guide UX polish and strictly read-only `mh doctor` setup checks.
+
+- Docs: redesigned the interactive architecture guide (`docs/index.html`) with a top **From your
+  perspective / What you get** explainer, direct instructional copy (zero metaphors), click-to-inspect
+  container cards, and collapsed technical reference menus; set **All containers** as the default
+  view with a non-crossing layout highlighting the **Hybrid Storage (Local Disk → Encrypted Cloud)**
+  tier (plus an optional **Simple** 6-block view); regenerated `docs/architecture-preview.png` and
+  aligned `README.md`.
+- Fix: `compose/scripts/doctor.{sh,ps1}` now passes `--no-deps` to `mh run --rm --no-deps -T setup check`
+  so `mh doctor` never recreates running containers even mid-upgrade.
+
 ## 0.3.0 — 2026-12-06
 
 Turnkey security, onboarding, diagnostics, cloud parity, 3-2-1 verified backups, one-command

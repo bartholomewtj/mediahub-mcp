@@ -24,10 +24,10 @@ Plex · Sonarr · Radarr · Prowlarr · FlareSolverr · qBittorrent · Bazarr
 
 ### The short version
 
-1. **Talk to one gateway (`mediahub`):** Your AI agent (Claude Code, Codex, Pi, or a chat bot) talks only to MediaHub's 19 MCP tools on `127.0.0.1:8000/mcp` — never directly to your media apps.
+1. **Talk to one gateway (`mediahub`):** Your AI agent (Claude Code, Codex, Pi, or a chat bot) talks only to MediaHub's 20 MCP tools on `127.0.0.1:8000/mcp` — never directly to your media apps.
 2. **Self-healing background loop:** Every 2 minutes (without using an LLM), MediaHub checks downloads, swaps dead torrents, retries ungrabbed requests, and sends an alert only for the few things it can't fix.
 3. **7 bundled media apps on one private network:** Sonarr, Radarr, Prowlarr, FlareSolverr, qBittorrent, Bazarr, and Plex share one internal network container (`mediahub-net`). Everything stays localhost-only except Plex on your LAN (`:32400`).
-4. **Optional encrypted cloud storage ("magic closet"):** Turn on `MEDIAHUB_CLOUD=rclone` to stitch your fast local disk and any rclone-supported cloud remote into one `/media` folder — downloads and 24-hour imports stay fast and local, then offload client-side encrypted automatically without Plex ever noticing.
+4. **Optional encrypted cloud storage:** Turn on `MEDIAHUB_CLOUD=rclone` to merge your fast local disk and an encrypted rclone cloud remote into one `/media` folder — downloads and 24-hour imports stay local, then upload client-side encrypted automatically without changing paths in Plex.
 
 ```mermaid
 flowchart TB
@@ -37,7 +37,7 @@ flowchart TB
     end
 
     subgraph L2["Layer 2 & 3 · Docker Stack (shared mediahub-net · 127.0.0.1 except Plex LAN)"]
-        MH["MediaHub MCP + 2-Min Watch Loop<br/>:8000 · 19 tools · guardrails"]
+        MH["MediaHub MCP + 2-Min Watch Loop<br/>:8000 · 20 tools · guardrails"]
         Arr["Sonarr & Radarr<br/>:8989 · :7878"]
         Prowl["Prowlarr + FlareSolverr<br/>:9696 · :8191"]
         Qbit["qBittorrent<br/>:8090 · POSIX I/O"]
@@ -74,7 +74,7 @@ All containers share one network namespace (`network_mode: "service:net"` on `me
 | Container | Pinned Image | Port / Exposure | RAM / CPU | Role |
 |---|---|---|---|---|
 | `mediahub-net` | `alpine:3.20` | Owns all ports | minimal | Shared network namespace (`service:net`) |
-| `mediahub` | `mediahub-dashboard:local` | `127.0.0.1:8000` | 256M / 0.35 | FastAPI MCP server (19 tools) + 2-min watch loop + status page |
+| `mediahub` | `mediahub-dashboard:local` | `127.0.0.1:8000` | 256M / 0.35 | FastAPI MCP server (20 tools) + 2-min watch loop + status page |
 | `mediahub-cloud` | `mediahub-cloud:local` | internal `:5572` RC | 512M / 1.00 | Optional `rclone 1.68.2` crypt + `mergerfs` + 30-min zero-gap mover |
 | `plex` | `linuxserver/plex:1.43.4` | `0.0.0.0:32400` (LAN) | 1536M / 2.00 | Playback server (`VERSION=docker`, cloud-safe preferences) |
 | `sonarr` | `linuxserver/sonarr:4.0.19` | `127.0.0.1:8989` | 384M / 0.50 | TV show tracking, searching, and zero-copy hardlink imports |

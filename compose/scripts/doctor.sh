@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Read-only self-diagnostics for MediaHub. Changes nothing.
-# Combines health-host.sh, GET /api/checks, and optional `mh run --rm -T setup check`,
+# Combines health-host.sh, GET /api/checks, and optional `mh run --rm --no-deps -T setup check`,
 # then prints a concise summary with 1-line actionable fix hints for every failing check.
 #
 #   ./compose/mh.sh doctor
@@ -59,7 +59,7 @@ app_json="$(curl -sf -m 60 "$base/api/checks" 2>/dev/null || true)"
 setup_out=""
 setup_rc=0
 if [ "$skip_setup" = 0 ] && [ "$stack_mode" = "full" ]; then
-    setup_out="$("$mh" run --rm -T setup check 2>&1)" || setup_rc=$?
+    setup_out="$("$mh" run --rm --no-deps -T setup check 2>&1)" || setup_rc=$?
 fi
 
 # Pick a Python interpreter (host python3/python, else mediahub container).

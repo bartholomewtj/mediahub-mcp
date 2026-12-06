@@ -481,7 +481,8 @@ def test_doctor_sh_maps_failures_to_actionable_fix_hints_and_supports_json(tmp_p
             ],
         })
         hh = _write_exec(stub / "health-host.sh", f"#!/bin/sh\nprintf '%s\\n' '{host_json}'\nexit 1\n")
-        mh = _write_exec(stub / "mh.sh", "#!/bin/sh\necho 'OK   sonarr recycle'\nexit 0\n")
+        mh_log = tmp_path / "mh.log"
+        mh = _write_exec(stub / "mh.sh", f"#!/bin/sh\necho \"$*\" >> '{mh_log.as_posix()}'\necho 'OK   sonarr recycle'\nexit 0\n")
         home = tmp_path / "mh"
         home.mkdir()
         (home / "stack.env").write_text("MEDIAHUB_STACK=full\n", encoding="utf-8")
@@ -505,6 +506,7 @@ def test_doctor_sh_maps_failures_to_actionable_fix_hints_and_supports_json(tmp_p
         assert "PLEX_CLAIM" in r.stdout
         assert "cleanup_candidates" in r.stdout
         assert "chmod 600" in r.stdout
+        assert "--no-deps" in mh_log.read_text(encoding="utf-8")
 
         # --json output
         rj = subprocess.run([BASH, (SCRIPTS / "doctor.sh").as_posix(), "--json", "--skip-setup"],
@@ -565,6 +567,12 @@ def test_doctor_ps1_maps_failures_and_supports_json(tmp_path):
             'Write-Output \'{"ok": true, "failed": 0, "warnings": 0, "checks": [{"ok": true, "severity": "error", "check": "backup task", "detail": "ok"}]}\'\nexit 0\n',
             encoding="utf-8",
         )
+        mh_log = tmp_path / "mh-ps.log"
+        mh_stub = stub / "mh.ps1"
+        mh_stub.write_text(
+            f'Set-Content -Path "{mh_log}" -Value ($args -join " ")\nWrite-Output "OK   sonarr recycle"\nexit 0\n',
+            encoding="utf-8",
+        )
         home = tmp_path / "mh"
         home.mkdir()
         (home / "stack.env").write_text("MEDIAHUB_STACK=full\n", encoding="utf-8")
@@ -572,9 +580,10 @@ def test_doctor_ps1_maps_failures_and_supports_json(tmp_path):
             **os.environ,
             "MEDIAHUB_HOME": str(home),
             "MEDIAHUB_HEALTH_HOST": str(hh),
+            "MEDIAHUB_MH": str(mh_stub),
             "MEDIAHUB_URL": f"http://127.0.0.1:{port}",
         }
-        r = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-File", str(MH_PS1), "doctor", "-SkipSetup", "-Json"],
+        r = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-File", str(MH_PS1), "doctor", "-Json"],
                            capture_output=True, text=True, env=env, cwd=ROOT)
         assert r.returncode == 1
         data = json.loads(r.stdout)
@@ -582,5 +591,6 @@ def test_doctor_ps1_maps_failures_and_supports_json(tmp_path):
         by_name = {c["check"]: c for c in data["checks"]}
         assert "-Reconnect" in by_name["cloud mount"]["fix"]
         assert "http://localhost:9696" in by_name["prowlarr indexers"]["fix"]
+        assert "--no-deps" in mh_log.read_text(encoding="utf-8")
     finally:
         srv.shutdown()
