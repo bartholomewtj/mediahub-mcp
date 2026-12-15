@@ -12,6 +12,8 @@ at whether the stack is doing its job rather than only whether it is up:
                                 does not show (matched by tmdb/tvdb id)
     plex movie/show count       Plex shows HEALTH_COUNT_MISMATCH_PCT fewer titles than Radarr/Sonarr
                                 hold files for
+    plex audit                  the weekly Plex audit (app/ghosts.py) ran within 9 days and was not
+                                stopped, and left no show in Plex without files
     alert path                  the last alert/code delivery (app/notify.py records it) did not fail;
                                 test_alert=True first sends one test note
     disk margin                 free space at least HEALTH_DISK_MARGIN_GB above DISK_GUARD_GB
@@ -291,6 +293,29 @@ async def plex_side(now: datetime) -> list[dict[str, Any]]:
     return out
 
 
+AUDIT_STALE = timedelta(days=9)
+
+
+async def plex_audit(now: datetime) -> list[dict[str, Any]]:
+    """The weekly Plex audit (app/ghosts.py) ran in the last 9 days and was not stopped."""
+    name = "plex audit"
+    if config.PLEX_AUDIT.strip().lower() == "off":
+        return [row(True, name, "turned off (PLEX_AUDIT=off)", severity="warning")]
+    from . import ghosts
+    st = ghosts.load_state()
+    last = _when(st.get("last_run"))
+    if not last:
+        return [row(True, name, f"has not run yet (weekly, {config.PLEX_AUDIT})", severity="warning")]
+    if st.get("status") == "aborted":
+        return [row(False, name, f"the last audit stopped: {st.get('reason')}", severity="warning")]
+    if now - last > AUDIT_STALE:
+        return [row(False, name, f"last ran {(now - last).days} days ago (weekly, {config.PLEX_AUDIT})",
+                    severity="warning")]
+    left = (st.get("last") or {}).get("still_listed") or 0
+    return [row(left == 0, name, f"ran {last:%Y-%m-%d}" + (f"; {left} show(s) still listed in Plex without files"
+                                                           if left else ""), severity="warning")]
+
+
 async def alert_path(test_alert: bool) -> list[dict[str, Any]]:
     name = "alert path"
     if not notify.enabled():
@@ -355,7 +380,7 @@ async def run(test_alert: bool = False, now: datetime | None = None) -> dict[str
     queues = await _queues()
     groups = await asyncio.gather(
         _deep(), indexers(now), stale_requests(queues, now), watch_loop(now), missing(queues, now),
-        plex_side(now), alert_path(test_alert), disk_margin(), forced_seeding(), return_exceptions=True)
+        plex_side(now), plex_audit(now), alert_path(test_alert), disk_margin(), forced_seeding(), return_exceptions=True)
     rows: list[dict[str, Any]] = []
     for g in groups:
         if isinstance(g, BaseException):

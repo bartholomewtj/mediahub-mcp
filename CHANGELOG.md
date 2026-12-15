@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.2 — 2026-12-15
+
+Weekly Plex library audit, refreshed neutral MCP-guardrail documentation, and lint/CI hygiene.
+
+- Feature: weekly **Plex audit** (`app/ghosts.py`, `PLEX_AUDIT=SUN 10:30`, `off` disables) so Plex lists no
+  show without files. After a Sonarr rescan it matches Plex shows to Sonarr series; a show with no episode
+  files that is monitored with aired episodes missing gets a Sonarr search (3 a run, above the disk guard),
+  one nothing wants is removed from Sonarr on the second audit that sees it empty (six or more days later,
+  `delete_files=false`, so no file is ever touched), and Plex scans each TV library and empties its trash.
+  Stops without changing anything when the media mount is down, Plex/Sonarr is unreadable, the rescan
+  fails, or too many shows look empty at once. New `health()` row `plex audit`. Movies are not covered.
+- `delete_series(series_id, *, delete_files=True)`; adapter methods `command_status`, `plex_scan`,
+  `plex_scanning`, `plex_empty_trash`; `plex()` takes a `method` and accepts an empty reply.
+- Docs: updated `README.md` and the interactive architecture guide (`docs/index.html`) — and regenerated
+  `docs/architecture-preview.png` — to lead with the guarded MCP gateway (server-issued opaque IDs,
+  untrusted-text fencing, one-time delete codes, 7-day undo bin) and neutral personal media-library
+  framing throughout; added the Glama MCP server score badge to `README.md`.
+- CI: added `ruff` lint checks (`ruff.toml`, `lint` job in `.github/workflows/ci.yml`), a local CI runner
+  (`scripts/local-ci.ps1`, `scripts/Dockerfile.ci`), and a pre-commit hook (`tools/ci/pre-commit.sh`).
+
 ## 0.3.1 — 2026-12-06
 
 Interactive architecture guide UX polish and strictly read-only `mh doctor` setup checks.

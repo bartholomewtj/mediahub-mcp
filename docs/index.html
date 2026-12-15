@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MediaHub — How It Works</title>
-<meta name="description" content="Interactive guide to how MediaHub connects an AI agent, Docker media apps, a 2-minute recovery loop, and optional encrypted cloud storage.">
+<meta name="description" content="Interactive architecture guide to MediaHub — an MCP gateway, autonomous 2-minute self-healing loop, guardrail layer, and encrypted hybrid cloud storage for your self-hosted personal media library.">
 <style>
 :root {
   color-scheme: light dark;
@@ -749,7 +749,7 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
         <a class="nav-btn standalone-only" href="https://github.com/bartholomewtj/mediahub-mcp" target="_blank" rel="noopener">GitHub &#8599;</a>
       </div>
     </div>
-    <p class="sub">Control a Docker media stack through an AI agent using one local MCP server, a 2-minute recovery loop, and unified local-to-encrypted-cloud storage.</p>
+    <p class="sub">Manage your self-hosted personal media library through one guarded local MCP gateway, an autonomous 2-minute recovery loop, and unified local-to-encrypted-cloud storage.</p>
   </header>
 
   <!-- USER PERSPECTIVE & BENEFITS -->
@@ -758,13 +758,13 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
       <div class="exp-col">
         <div class="exp-hd">From your perspective</div>
         <ul class="exp-list">
-          <li><span class="exp-num">1</span><span><b>Ask in plain English:</b> Message your AI agent to add a movie or TV season, check downloads, rate what you watched, or free disk space — no juggling 7 web dashboards.</span></li>
+          <li><span class="exp-num">1</span><span><b>One guarded interface:</b> Ask your AI agent to organize library titles, check active transfers, record watch ratings, or reclaim disk space — without juggling 7 web dashboards.</span></li>
           <li><span class="exp-num">2</span><span><b>Press Play in Plex:</b> Episodes and movies appear automatically on your TV, phone, or browser with subtitles and skip-intro markers.</span></li>
-          <li><span class="exp-num">3</span><span><b>Stay hands-off:</b> Broken downloads swap themselves in the background, and you only get notified if something needs your input.</span></li>
+          <li><span class="exp-num">3</span><span><b>Stay hands-off:</b> Stalled queue items recover automatically in the background, and alerts fire only when human review is needed.</span></li>
         </ul>
         <div class="prompt-row" aria-label="Example user prompts">
           <span class="prompt-pill">&ldquo;Add Season 1&rdquo;</span>
-          <span class="prompt-pill">&ldquo;What&rsquo;s stuck?&rdquo;</span>
+          <span class="prompt-pill">&ldquo;Anything stalled?&rdquo;</span>
           <span class="prompt-pill">&ldquo;Free 40 GB&rdquo;</span>
         </div>
       </div>
@@ -772,8 +772,8 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
         <div class="exp-hd">What you get</div>
         <ul class="exp-list">
           <li><span class="exp-chk">&#10003;</span><span><b>Large library on a small local disk:</b> Files stay local for 24h, then offload client-side encrypted to cloud storage (Google Drive, S3, B2, etc.) while still streaming in Plex.</span></li>
-          <li><span class="exp-chk">&#10003;</span><span><b>Self-healing downloads:</b> A 2-minute background loop replaces dead or stalled torrents automatically without LLM calls.</span></li>
-          <li><span class="exp-chk">&#10003;</span><span><b>Safe &amp; reversible:</b> 50 GB local disk guard, active-playback delete block, 7-day undo recycle bin, and localhost-only admin ports.</span></li>
+          <li><span class="exp-chk">&#10003;</span><span><b>Autonomous self-healing loop:</b> A deterministic 2-minute loop rechecks near-complete transfers and replaces stalled queue items without LLM calls.</span></li>
+          <li><span class="exp-chk">&#10003;</span><span><b>Guardrails &amp; 7-day undo:</b> Server-issued opaque IDs, untrusted-text fencing, OTP-gated deletes, 50 GB local disk guard, active-playback protection, and a 7-day undo bin.</span></li>
           <li><span class="exp-chk">&#10003;</span><span><b>Private by design:</b> All media apps run on your own hardware, and cloud files are encrypted before leaving your machine.</span></li>
         </ul>
       </div>
@@ -784,7 +784,7 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
   <section class="panel" aria-label="Interactive architecture flow">
     <div class="panel-head">
       <div>
-        <h2 class="panel-title">1. How requests and media move</h2>
+        <h2 class="panel-title">1. How library requests and files move</h2>
         <p class="panel-sub">Select a workflow to step through it, or click any block to inspect its components and settings.</p>
       </div>
       <div class="seg" role="group" aria-label="Diagram detail level">
@@ -794,11 +794,11 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
     </div>
 
     <div class="scenarios" role="group" aria-label="Workflows">
-      <button class="sc-btn" data-sc="request" aria-pressed="true"><span class="sc-dot" style="background:var(--c1)"></span>Request a show</button>
-      <button class="sc-btn" data-sc="heal" aria-pressed="false"><span class="sc-dot" style="background:var(--c4)"></span>Fix stuck download</button>
-      <button class="sc-btn" data-sc="stream" aria-pressed="false"><span class="sc-dot" style="background:var(--c3)"></span>Watch on Plex</button>
-      <button class="sc-btn" data-sc="delete" aria-pressed="false"><span class="sc-dot" style="background:var(--c5)"></span>Delete &amp; undo</button>
-      <button class="sc-btn" data-sc="cloud" aria-pressed="false"><span class="sc-dot" style="background:var(--c2)"></span>Cloud offload</button>
+      <button class="sc-btn" data-sc="request" aria-pressed="true"><span class="sc-dot" style="background:var(--c1)"></span>Add to library</button>
+      <button class="sc-btn" data-sc="heal" aria-pressed="false"><span class="sc-dot" style="background:var(--c4)"></span>Recover stalled transfer</button>
+      <button class="sc-btn" data-sc="stream" aria-pressed="false"><span class="sc-dot" style="background:var(--c3)"></span>Stream on Plex</button>
+      <button class="sc-btn" data-sc="delete" aria-pressed="false"><span class="sc-dot" style="background:var(--c5)"></span>Safe delete &amp; undo</button>
+      <button class="sc-btn" data-sc="cloud" aria-pressed="false"><span class="sc-dot" style="background:var(--c2)"></span>24h cloud offload</button>
     </div>
 
     <div class="stage-wrap">
@@ -836,7 +836,7 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
           <rect class="node-box" x="488" y="22" width="194" height="66"></rect>
           <rect class="node-accent" x="488" y="22" width="5" height="66" fill="var(--c2)"></rect>
           <text class="node-t" x="504" y="48">Media Apps</text>
-          <text class="node-s" x="504" y="67">Search, download, import</text>
+          <text class="node-s" x="504" y="67">Organize, transfer, import</text>
           <text class="node-hint" x="665" y="42">&#8250;</text>
         </g>
 
@@ -921,7 +921,7 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
           <rect class="node-box" x="18" y="128" width="128" height="52"></rect>
           <rect class="node-accent" x="18" y="128" width="5" height="52" fill="var(--c4)"></rect>
           <text class="node-t" x="32" y="150">qBittorrent</text>
-          <text class="node-s" x="32" y="165">Downloader</text>
+          <text class="node-s" x="32" y="165">Download client</text>
           <text class="node-hint" x="130" y="146">&#8250;</text>
         </g>
 
@@ -1113,7 +1113,7 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
                 <tr><td><b>radarr</b></td><td class="m">linuxserver/radarr:6.3.0</td><td class="m">127.0.0.1:7878</td><td class="m">384M / 0.50</td><td>Movie tracking and imports</td></tr>
                 <tr><td><b>prowlarr</b></td><td class="m">linuxserver/prowlarr:3.0.2</td><td class="m">127.0.0.1:9696</td><td class="m">384M / 0.50</td><td>Indexer manager syncing to Sonarr and Radarr</td></tr>
                 <tr><td><b>flaresolverr</b></td><td class="m">flaresolverr:v3.5.2</td><td class="m">127.0.0.1:8191</td><td class="m">1024M / 0.75</td><td>Challenge proxy for tagged indexers</td></tr>
-                <tr><td><b>qbittorrent</b></td><td class="m">linuxserver/qbittorrent:5.2.3</td><td class="m">127.0.0.1:8090</td><td class="m">512M / 1.00</td><td>Torrent downloader (2000/250 KiB/s caps, ratio 2.0 / 7d)</td></tr>
+                <tr><td><b>qbittorrent</b></td><td class="m">linuxserver/qbittorrent:5.2.3</td><td class="m">127.0.0.1:8090</td><td class="m">512M / 1.00</td><td>Download client (2000/250 KiB/s caps, ratio 2.0 / 7d, POSIX I/O)</td></tr>
                 <tr><td><b>bazarr</b></td><td class="m">linuxserver/bazarr:v1.6.0-ls361</td><td class="m">127.0.0.1:6767</td><td class="m">384M / 0.50</td><td>Automatic subtitle downloads</td></tr>
               </tbody>
             </table>
@@ -1135,7 +1135,7 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
             </div>
             <div class="kv">
               <div class="kv-k">Untrusted text isolation</div>
-              <div class="kv-v">Torrent names and *arr errors are cleaned, truncated, and wrapped in <code>untrusted</code> objects. Mutations only accept server-issued opaque IDs verified against live state.</div>
+              <div class="kv-v">External release names and *arr error strings are cleaned, truncated, and wrapped in <code>untrusted</code> objects. Mutations only accept server-issued opaque IDs verified against live state.</div>
             </div>
             <div class="kv">
               <div class="kv-k">Network &amp; secret isolation</div>
@@ -1151,7 +1151,7 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
           <div class="kv-grid">
             <div class="kv">
               <div class="kv-k">2-minute watch loop</div>
-              <div class="kv-v">Runs deterministically without an LLM: rechecks near-complete stalls, swaps dead torrents (up to 2 times), recovers boot <code>missingFiles</code>, retries ungrabbed requests (1h → 6h → 24h), and never counts host downtime as a stall.</div>
+              <div class="kv-v">Runs deterministically without an LLM: rechecks near-complete stalls, replaces stalled queue items (up to 2 tries), recovers boot <code>missingFiles</code>, retries unfulfilled requests (1h → 6h → 24h), and never counts host downtime as a stall.</div>
             </div>
             <div class="kv">
               <div class="kv-k">Read-only diagnostics (<code>mh doctor</code>)</div>
@@ -1237,7 +1237,7 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
       desc: "Single control layer for the stack. Exposes 20 MCP tools with server-enforced guardrails, serves a read-only status page on localhost, and runs a deterministic 2-minute loop to recover stalled downloads without using an LLM.",
       subs: [
         ["20 MCP tools", "status, problems, health, library, find, request, releases, search, grab, fix, history, taste, cleanup_candidates, delete, delete_any, undo_delete, and more."],
-        ["2-minute watch loop", "Swaps dead torrents, rechecks near-complete stalls, retries ungrabbed requests, and sends optional alerts only when stuck."],
+        ["2-minute watch loop", "Replaces stalled queue items, rechecks near-complete transfers, retries unfulfilled requests, and sends optional alerts only when manual review is needed."],
       ],
       tech: [
         ["Container & port", "<code>mediahub-dashboard:local</code> on <code>127.0.0.1:8000</code> (256M RAM / 0.35 CPU, <code>no-new-privileges:true</code>)."],
@@ -1246,15 +1246,15 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
     },
     "s-apps": {
       name: "Media Apps (Bundled Docker Stack)",
-      desc: "Six coordinated containers that handle searching your indexers, downloading files to local disk, organizing episodes and movies, and fetching subtitles.",
+      desc: "Six coordinated containers that index your configured sources, handle local transfers, organize TV and movie folders, and fetch subtitles.",
       subs: [
-        ["Sonarr & Radarr", "Track TV shows and movies, pick releases, and hardlink finished files into your library."],
-        ["Prowlarr + FlareSolverr", "Manage your indexers in one place and sync them to Sonarr and Radarr (you add your own indexers)."],
-        ["qBittorrent", "Downloads to local <code>Downloads/</code> with default speed caps (2000/250 KiB/s) and seeding limits (ratio 2.0 or 7 days)."],
+        ["Sonarr & Radarr", "Track TV shows and movies, select candidates, and hardlink finished files into your library."],
+        ["Prowlarr + FlareSolverr", "Manage your search indexers in one place and sync them to Sonarr and Radarr (you add your own indexers)."],
+        ["qBittorrent", "Handles local transfers in <code>Downloads/</code> with default speed caps (2000/250 KiB/s) and share-time limits (ratio 2.0 or 7 days)."],
         ["Bazarr", "Downloads matching subtitles for imported shows and movies."],
       ],
       tech: [
-        ["Network isolation", "All apps share <code>mediahub-net</code> and bind to <code>127.0.0.1</code> only (optional <code>MEDIAHUB_VPN=gluetun</code> routes qBittorrent through a VPN)."],
+        ["Network isolation", "All apps share <code>mediahub-net</code> and bind to <code>127.0.0.1</code> only (optional <code>MEDIAHUB_VPN=gluetun</code> routes download-client traffic through a VPN for network privacy)."],
         ["Automated setup", "<code>mh init</code> / <code>setup wire</code> connects root folders, download clients, Prowlarr sync, recycle bin, and speed limits automatically."],
       ]
     },
@@ -1272,7 +1272,7 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
     },
     "s-local": {
       name: "Local Disk (MEDIA_ROOT)",
-      desc: "Holds active torrent downloads, newly imported files for 24 hours, the 50 GB cloud playback cache, and the 7-day recycle bin. Keeping active files local gives instant zero-copy hardlinks and fast Plex intro scanning.",
+      desc: "Holds active transfers, newly imported files for 24 hours, the 50 GB cloud playback cache, and the 7-day recycle bin. Keeping active files local gives instant zero-copy hardlinks and fast Plex intro scanning.",
       subs: [
         ["Downloads & 24h imports", "qBittorrent writes to local <code>Downloads/</code> (never moved to cloud); finished files hardlink into <code>Shows/</code> or <code>Movies/</code>."],
         ["50 GB local disk guard", "MediaHub monitors real local free space via <code>/local-media:ro</code> and stops requests below 50 GB free."],
@@ -1301,13 +1301,13 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
       desc: "Sends notifications through Telegram or a webhook only when the 2-minute watch loop cannot fix a download, for weekly cleanup/pick prompts, or to deliver 6-digit confirmation codes for <code>delete_any</code>.",
       subs: [],
       tech: [
-        ["Configuration", "Set <code>NOTIFIER=none|telegram|webhook</code> in <code>~/.mediahub/secrets.env</code>. Stranger-written torrent text is never put into alerts."],
+        ["Configuration", "Set <code>NOTIFIER=none|telegram|webhook</code> in <code>~/.mediahub/secrets.env</code>. Untrusted external release text is never put into alerts."],
         ["Diagnostics", "Last delivery result is logged (without secrets) to <code>data/notify-last.json</code> and checked by <code>health()</code>."],
       ]
     },
     "d-arr": {
       name: "Sonarr & Radarr",
-      desc: "Sonarr tracks TV series/seasons/episodes; Radarr tracks movies. They search through Prowlarr, send selected torrents to qBittorrent, and hardlink completed files into <code>Shows/</code> and <code>Movies/</code>.",
+      desc: "Sonarr tracks TV series/seasons/episodes; Radarr tracks movies. They query your configured Prowlarr indexers, queue selected items in qBittorrent, and hardlink completed files into <code>Shows/</code> and <code>Movies/</code>.",
       subs: [],
       tech: [
         ["Containers", "<code>linuxserver/sonarr:4.0.19</code> (<code>127.0.0.1:8989</code>) and <code>linuxserver/radarr:6.3.0</code> (<code>127.0.0.1:7878</code>), 384M / 0.50 CPU each."],
@@ -1316,16 +1316,16 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
     },
     "d-prowlarr": {
       name: "Prowlarr + FlareSolverr",
-      desc: "Prowlarr holds the indexers you choose to add and syncs them automatically to Sonarr and Radarr. FlareSolverr handles browser challenges for indexers tagged <code>flare</code>.",
+      desc: "Prowlarr holds the search indexers you choose to add and syncs them automatically to Sonarr and Radarr. FlareSolverr handles browser challenges for indexers tagged <code>flare</code>.",
       subs: [],
       tech: [
         ["Containers", "<code>linuxserver/prowlarr:3.0.2</code> (<code>127.0.0.1:9696</code>) + <code>flaresolverr:v3.5.2</code> (<code>127.0.0.1:8191</code>, <code>MAX_CONCURRENT_SESSIONS=1</code>)."],
-        ["Indexer policy", "MediaHub ships no indexers and never adds or names trackers."],
+        ["Indexer policy", "MediaHub ships no indexers and never adds or names external sources."],
       ]
     },
     "d-qbit": {
       name: "qBittorrent",
-      desc: "Downloads torrents into local <code>/media/Downloads</code> within configured bandwidth and seeding caps. Never touched by the cloud mover.",
+      desc: "Handles queued transfers into local <code>/media/Downloads</code> within configured bandwidth and share-time caps. Never touched by the cloud mover.",
       subs: [],
       tech: [
         ["Container & policy", "<code>linuxserver/qbittorrent:5.2.3</code> (<code>127.0.0.1:8090</code>). Default caps: 2000/250 KiB/s, ratio 2.0 / 7 days, Subfolder layout."],
@@ -1371,7 +1371,7 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
           text: "You ask your agent for a show or movie (with explicit seasons for TV). MediaHub checks the 50 GB local disk guard and 5-requests/hour limit." },
         { sEdge: "se-mh-apps", sNodes: ["s-mediahub", "s-apps"], dEdge: "de-mh-arr", dNodes: ["s-mediahub", "d-arr", "d-prowlarr"], rev: false,
           label: "Step 2 / 4 · Search & queue",
-          text: "MediaHub adds the title to Sonarr or Radarr, which queries your Prowlarr indexers and sends the selected torrent to qBittorrent." },
+          text: "MediaHub adds the title to Sonarr or Radarr, which queries your configured Prowlarr indexers and queues the selected item in qBittorrent." },
         { sEdge: "se-apps-local", sNodes: ["s-apps", "s-local"], dEdge: "de-qbit-local", dNodes: ["d-qbit", "d-arr", "d-local"], rev: false,
           label: "Step 3 / 4 · Download & hardlink locally",
           text: "qBittorrent downloads to local Downloads/. When finished, Sonarr or Radarr creates a zero-copy hardlink into local Shows/ or Movies/ and Bazarr fetches subtitles." },
@@ -1385,13 +1385,13 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
       steps: [
         { sEdge: "se-mh-apps", sNodes: ["s-mediahub", "s-apps"], dEdge: "de-mh-qbit", dNodes: ["s-mediahub", "d-qbit"], rev: false,
           label: "Step 1 / 3 · 2-minute check",
-          text: "Every 2 minutes (without using an LLM), MediaHub inspects qBittorrent and *arr queues for stalled, dead, or errored downloads." },
+          text: "Every 2 minutes (without using an LLM), MediaHub inspects qBittorrent and *arr queues for stalled, zero-availability, or errored transfers." },
         { sEdge: "se-mh-apps", sNodes: ["s-mediahub", "s-apps"], dEdge: "de-mh-arr", dNodes: ["s-mediahub", "d-arr", "d-prowlarr"], rev: false,
-          label: "Step 2 / 3 · Filter & auto-swap",
-          text: "If a torrent is dead or stalled past 40 minutes, MediaHub filters out junk releases, ranks healthy candidates by seeders and indexer track record, and swaps automatically (up to 2 tries)." },
+          label: "Step 2 / 3 · Filter & auto-replace",
+          text: "If a queue item stalls past 40 minutes or loses availability, MediaHub filters out low-quality candidates, scores healthy options by availability and indexer import track record, and replaces it automatically (up to 2 tries)." },
         { sEdge: "se-agent-mh", sNodes: ["s-mediahub", "s-agent"], dEdge: "de-mh-alerts", dNodes: ["s-mediahub", "d-alerts", "s-agent"], rev: true,
-          label: "Step 3 / 3 · Escalate only if still stuck",
-          text: "If automated swaps and retries cannot resolve it, MediaHub logs a problem and sends one alert so you or your agent can run an alternate search." }
+          label: "Step 3 / 3 · Escalate only if still stalled",
+          text: "If automated replacements and retries cannot resolve it, MediaHub logs a problem and sends one alert so you or your agent can run an alternate search." }
       ]
     },
     stream: {
@@ -1610,19 +1610,19 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
       text: "<strong>Step 1 · Download:</strong> qBittorrent writes chunks to local <code>MEDIA_ROOT/Downloads</code> using POSIX disk I/O. The cloud mover never touches <code>Downloads/</code>."
     },
     {
-      dl: ["S01E01 (seeding)", "live", "has-file"], lib: ["S01E01.mkv (hardlink)", "live", "has-file"], cache: ["idle", "", ""],
+      dl: ["S01E01 (active)", "live", "has-file"], lib: ["S01E01.mkv (hardlink)", "live", "has-file"], cache: ["idle", "", ""],
       rem: ["not uploaded", "", ""], bin: ["empty", "", ""],
       arrow: "&#8644;", crypto: "Hardlink (0 extra GB)", glow: "local",
-      text: "<strong>Step 2 · Hardlink import:</strong> Sonarr or Radarr creates a hardlink in local <code>Shows/</code>. Both folders point to the same bytes on disk while seeding continues."
+      text: "<strong>Step 2 · Hardlink import:</strong> Sonarr or Radarr creates a hardlink in local <code>Shows/</code>. Both folders point to the same bytes on disk with zero extra storage."
     },
     {
-      dl: ["seeding", "", ""], lib: ["S01E01.mkv (24h hold)", "live", "has-file"], cache: ["idle", "", ""],
+      dl: ["active in queue", "", ""], lib: ["S01E01.mkv (24h hold)", "live", "has-file"], cache: ["idle", "", ""],
       rem: ["not uploaded", "", ""], bin: ["empty", "", ""],
       arrow: "24h", crypto: "Plex scans locally", glow: "local",
       text: "<strong>Step 3 · 24-hour local hold:</strong> The file stays local for 24 hours (<code>CLOUD_MIN_AGE=24h</code>) so Plex generates intro/credits skip markers and Bazarr fetches subtitles at local disk speed."
     },
     {
-      dl: ["cleaned after seed", "", ""], lib: ["local copy removed", "", ""], cache: ["idle", "", ""],
+      dl: ["cleaned when complete", "", ""], lib: ["local copy removed", "", ""], cache: ["idle", "", ""],
       rem: ["encrypted bytes", "enc", "has-enc"], bin: ["empty", "", ""],
       arrow: "&#8594;", crypto: "Encrypted &amp; verified", glow: "cloud",
       text: "<strong>Step 4 · Encrypted upload:</strong> After 24h, <code>mover.sh</code> encrypts and uploads the file via rclone crypt, refreshes the FUSE cache, verifies exact remote byte size, and then deletes the local copy."

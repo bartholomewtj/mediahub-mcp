@@ -96,6 +96,11 @@ class FakeStack:
         self.search_errors: dict[str, Exception] = {}  # app -> what its release search raises
         self.push_rejections: dict[str, list[str]] = {}  # pushed title -> Sonarr/Radarr's rejections
         self.grabbed: list[tuple[str, str]] = []        # (app, release title) grabbed or pushed and accepted
+        self.command_states: dict[str, str] = {}        # app -> what command_status reports (default "completed")
+        self.plex_missing: set[int] = set()             # Plex rating keys whose files are gone (plex_mark_missing)
+        self.plex_scans: list[str] = []                 # section keys scanned, in order
+        self.plex_scanning_polls = 0                    # plex_scanning() answers True this many times, then False
+        self.plex_errors: dict[str, Exception] = {}     # "scan" | "empty_trash" -> raised by that call
 
     # ------------------------------------------------------------------ seeding
 
@@ -508,6 +513,9 @@ class FakeStack:
         self.log.append(("command", app, name, copy.deepcopy(body)))
         return {"id": next(self._ids), "name": name, "status": "queued"}
 
+    async def command_status(self, app: str, command_id: int) -> str | None:
+        return self.command_states.get(app, "completed")
+
     async def grab(self, app: str, guid: str, indexer_id: int) -> None:
         rel = next((r for (a, _), rels in self._releases.items() if a == app for r in rels
                     if r["guid"] == guid and r["indexerId"] == indexer_id), None)
@@ -545,12 +553,14 @@ class FakeStack:
         if m.get("movieFile"):
             self.recycled.append(m["movieFile"])
 
-    async def delete_series(self, series_id: int) -> None:
+    async def delete_series(self, series_id: int, *, delete_files: bool = True) -> None:
         if self._series.pop(series_id, None) is None:
             return
-        self.log.append(("delete_series", series_id))
+        self.log.append(("delete_series", series_id) if delete_files else ("delete_series", series_id, "keep_files"))
         for fid in [f for f, v in self._files.items() if v["seriesId"] == series_id]:
-            self.recycled.append(self._files.pop(fid))
+            gone = self._files.pop(fid)
+            if delete_files:
+                self.recycled.append(gone)
         for eid in [e for e, v in self._episodes.items() if v["seriesId"] == series_id]:
             del self._episodes[eid]
 
@@ -631,6 +641,30 @@ class FakeStack:
         if str(rating_key) not in self._plex_leaves:
             raise stack.StackError(f"plex /library/metadata/{rating_key}/allLeaves -> HTTP 404")
         return copy.deepcopy(self._plex_leaves[str(rating_key)])
+
+    def plex_mark_missing(self, key: int) -> None:
+        """Plex lists this show, but its files are gone: a scan trashes it, empty-trash removes it."""
+        self.plex_missing.add(key)
+
+    async def plex_scan(self, section_key: str) -> None:
+        if "scan" in self.plex_errors:
+            raise self.plex_errors["scan"]
+        self.log.append(("plex_scan", str(section_key)))
+        self.plex_scans.append(str(section_key))
+
+    async def plex_scanning(self) -> bool:
+        if self.plex_scanning_polls > 0:
+            self.plex_scanning_polls -= 1
+            return True
+        return False
+
+    async def plex_empty_trash(self, section_key: str) -> None:
+        if "empty_trash" in self.plex_errors:
+            raise self.plex_errors["empty_trash"]
+        self.log.append(("plex_empty_trash", str(section_key)))
+        if str(section_key) in self.plex_scans:     # only what a scan found missing is in the trash
+            self._plex_items[str(section_key)] = [
+                i for i in self._plex_items.get(str(section_key), []) if i["ratingKey"] not in self.plex_missing]
 
     async def plex_sessions(self) -> list[dict]:
         return copy.deepcopy(self.sessions)

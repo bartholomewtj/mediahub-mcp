@@ -161,6 +161,13 @@ DEFAULT_PROFILE = os.getenv("DEFAULT_PROFILE") or "HD-720p"
 # Weekly messages to the media bot (local time, container TZ): "DAY HH:MM".
 WEEKLY_CLEANUP = os.getenv("WEEKLY_CLEANUP") or "SUN 10:00"
 WEEKLY_PICKS = os.getenv("WEEKLY_PICKS") or "FRI 18:00"
+# Weekly Plex audit (app/ghosts.py): shows Plex lists that have no files get fixed or removed.
+# "off" turns it off. It runs after the cleanup suggestion so a cleanup's leftovers are caught the same day.
+PLEX_AUDIT = os.getenv("PLEX_AUDIT") or "SUN 10:30"
+# The audit touches nothing when more than this many shows (or this percent of Plex's shows) look empty at
+# once: that is a missing disk, not a clean-up.
+PLEX_AUDIT_MAX_GHOSTS = int(os.getenv("PLEX_AUDIT_MAX_GHOSTS") or "10")
+PLEX_AUDIT_MAX_GHOST_PCT = float(os.getenv("PLEX_AUDIT_MAX_GHOST_PCT") or "25")
 
 # Cleanup: never propose anything watched more recently than this.
 CLEANUP_MIN_DAYS = int(os.getenv("CLEANUP_MIN_DAYS") or "14")

@@ -68,6 +68,11 @@ says whether it is the wanted title, episode or season, and in an acceptable lan
 **sure** of counts: a no refuses the release, a yes can only clear one refused for a language tag in its
 name. Every other rule, and Sonarr/Radarr's own rejections, stand whatever it says.
 
+**Ghost show.** A show Plex lists that has no episode files on disk (`app/ghosts.py`). The weekly Plex
+audit finds them (Plex shows matched to Sonarr series after a rescan), fixes the cause where the files
+should exist (a search), removes from Sonarr what nothing wants (the second audit that sees it empty, at
+least six days after the first; no file is touched), and has Plex scan and empty its trash.
+
 **Watch loop.** The background loop (`app/watch.py`, every two minutes, never calls an LLM) that
 keeps downloads moving: it checks each download against qBittorrent, rechecks or swaps stalled and
 dead ones for a healthier release, rescues requests that never grabbed anything, and raises a

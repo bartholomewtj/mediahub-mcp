@@ -173,6 +173,11 @@ class HttpStack:
     async def command(self, app: str, name: str, **body: Any) -> dict | None:
         return await self.arr(app, "POST", "command", json={"name": name, **body})
 
+    async def command_status(self, app: str, command_id: int) -> str | None:
+        """A Sonarr/Radarr command's status ("queued", "started", "completed", "failed", ...)."""
+        row = await self.arr(app, "GET", f"command/{command_id}")
+        return (row or {}).get("status")
+
     async def release_search(self, app: str, *, movie_id: int | None = None, episode_id: int | None = None,
                              series_id: int | None = None, season: int | None = None) -> list[dict]:
         params: dict[str, Any] = {}
@@ -262,9 +267,10 @@ class HttpStack:
         await self.arr("radarr", "DELETE", f"movie/{movie_id}",
                        params={"deleteFiles": "true", "addImportExclusion": "false"}, timeout=60)
 
-    async def delete_series(self, series_id: int) -> None:
+    async def delete_series(self, series_id: int, *, delete_files: bool = True) -> None:
         await self.arr("sonarr", "DELETE", f"series/{series_id}",
-                       params={"deleteFiles": "true", "addImportListExclusion": "false"}, timeout=60)
+                       params={"deleteFiles": "true" if delete_files else "false",
+                               "addImportListExclusion": "false"}, timeout=60)
 
     async def delete_episode_files(self, file_ids: list[int]) -> None:
         for fid in file_ids:
@@ -474,15 +480,20 @@ class HttpStack:
     # Plex
     # --------------------------------------------------------------------------
 
-    async def plex(self, path: str, **params: Any) -> dict:
+    async def plex(self, path: str, *, method: str = "GET", **params: Any) -> dict:
         if not config.PLEX_TOKEN:
             raise StackError("plex has no token")
         async with httpx.AsyncClient(timeout=30) as c:
-            r = await c.get(f"{config.PLEX_URL}{path}", params=params or None,
-                            headers={"X-Plex-Token": config.PLEX_TOKEN, "Accept": "application/json"})
+            r = await c.request(method, f"{config.PLEX_URL}{path}", params=params or None,
+                                headers={"X-Plex-Token": config.PLEX_TOKEN, "Accept": "application/json"})
         if r.status_code >= 400:
-            raise StackError(f"plex {path} -> HTTP {r.status_code}")
-        return (r.json() or {}).get("MediaContainer") or {}
+            raise StackError(f"plex {method} {path} -> HTTP {r.status_code}")
+        if not r.content:           # a scan or an empty-trash answers with no body
+            return {}
+        try:
+            return (r.json() or {}).get("MediaContainer") or {}
+        except ValueError:
+            return {}
 
     async def plex_sections(self) -> list[dict]:
         return (await self.plex("/library/sections")).get("Directory") or []
@@ -501,6 +512,19 @@ class HttpStack:
 
     async def plex_leaves(self, rating_key: str) -> list[dict]:
         return (await self.plex(f"/library/metadata/{rating_key}/allLeaves")).get("Metadata") or []
+
+    async def plex_scan(self, section_key: str) -> None:
+        """Ask Plex to scan one library section now. Files it no longer finds go to the section's trash."""
+        await self.plex(f"/library/sections/{section_key}/refresh")
+
+    async def plex_scanning(self) -> bool:
+        """True while Plex is running a library scan or refresh."""
+        acts = (await self.plex("/activities")).get("Activity") or []
+        return any(str(a.get("type") or "").startswith("library.") for a in acts)
+
+    async def plex_empty_trash(self, section_key: str) -> None:
+        """Remove the items of one section whose files are gone (Plex's "Empty Trash"). No file is touched."""
+        await self.plex(f"/library/sections/{section_key}/emptyTrash", method="PUT")
 
     async def plex_sessions(self) -> list[dict]:
         return (await self.plex("/status/sessions")).get("Metadata") or []

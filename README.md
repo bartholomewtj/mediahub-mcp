@@ -2,11 +2,14 @@
 
 [![MediaHub MCP server](https://glama.ai/mcp/servers/bartholomewtj/mediahub-mcp/badges/score.svg)](https://glama.ai/mcp/servers/bartholomewtj/mediahub-mcp)
 
-A home media stack you run by talking to an agent. One MCP server is the only
-interface: request a show, see what's downloading, fix a stuck torrent, get
-recommendations, free disk space, all by asking Claude Code, Codex, or a chat bot
-that drives one. A deterministic loop keeps downloads moving in the background, and
-an optional alert channel (Telegram or a webhook) tells you the few things it can't fix.
+An MCP gateway and autonomous operations layer for managing your own self-hosted personal
+media library and files. One local MCP server is the only interface for Claude Code, Codex,
+or a headless chat bot: manage library items, check active transfers, recover stalled
+downloads and imports, curate recommendations, or reclaim disk space behind server-enforced
+guardrails (opaque IDs, untrusted-text fencing, one-time delete codes, and a 7-day undo bin).
+A deterministic 2-minute loop handles background recovery without LLM calls, optional
+encrypted hybrid cloud storage extends local disk seamlessly, and an optional alert channel
+(Telegram or a webhook) flags the few items that need human input.
 
 ```
 Agent (Claude Code / Codex / Pi / a chat bot) ── media skill
@@ -20,16 +23,16 @@ Plex · Sonarr · Radarr · Prowlarr · FlareSolverr · qBittorrent · Bazarr
 ## How It Works
 
 > **[Open the Interactive Animated Architecture Guide &rarr;](https://bartholomewtj.github.io/mediahub-mcp/)**
-> Step through animated data flows (*Request a Show*, *Auto-Heal Stuck Download*, *24h Cloud Offload*, *Stream Anywhere*, *Safe Delete &amp; Undo*), click any container to inspect it, and scrub through the hybrid cloud file lifecycle.
+> Step through animated data flows (*Add to Library*, *Recover Stalled Transfer*, *24h Cloud Offload*, *Stream on Plex*, *Safe Delete &amp; Undo*), click any container to inspect it, and scrub through the hybrid cloud file lifecycle.
 
 [![MediaHub Interactive Architecture Guide](docs/architecture-preview.png)](https://bartholomewtj.github.io/mediahub-mcp/)
 
 ### The short version
 
-1. **Talk to one gateway (`mediahub`):** Your AI agent (Claude Code, Codex, Pi, or a chat bot) talks only to MediaHub's 20 MCP tools on `127.0.0.1:8000/mcp` — never directly to your media apps.
-2. **Self-healing background loop:** Every 2 minutes (without using an LLM), MediaHub checks downloads, swaps dead torrents, retries ungrabbed requests, and sends an alert only for the few things it can't fix.
-3. **7 bundled media apps on one private network:** Sonarr, Radarr, Prowlarr, FlareSolverr, qBittorrent, Bazarr, and Plex share one internal network container (`mediahub-net`). Everything stays localhost-only except Plex on your LAN (`:32400`).
-4. **Optional encrypted cloud storage:** Turn on `MEDIAHUB_CLOUD=rclone` to merge your fast local disk and an encrypted rclone cloud remote into one `/media` folder — downloads and 24-hour imports stay local, then upload client-side encrypted automatically without changing paths in Plex.
+1. **One guarded MCP gateway (`mediahub`):** Your AI agent (Claude Code, Codex, Pi, or a chat bot) talks only to MediaHub's 20 MCP tools on `127.0.0.1:8000/mcp` — never directly to underlying apps. Every mutation requires server-issued opaque IDs, external text is quarantined in `untrusted` fields, deletes are confirmation-gated with a 7-day undo bin, and disk/rate guards stay code-enforced.
+2. **Autonomous 2-minute self-healing loop:** Every 2 minutes (zero LLM calls), MediaHub inspects active queues, rechecks near-complete stalls, replaces stalled queue items, retries unfulfilled requests on backoff, and alerts you only for the few items it cannot recover automatically.
+3. **Optional encrypted hybrid cloud storage:** Enable `MEDIAHUB_CLOUD=rclone` to merge your fast local disk and a client-side encrypted `rclone crypt` remote into one `/media` folder — active transfers and 24-hour imports stay local, then upload and verify automatically without changing paths in Plex.
+4. **Isolated self-hosted Docker stack:** Seven bundled media-library services (Plex, Sonarr, Radarr, Bazarr, Prowlarr, FlareSolverr, and qBittorrent) share one internal network namespace (`mediahub-net`), keeping all admin interfaces localhost-only except Plex on your LAN (`:32400`).
 
 ```mermaid
 flowchart TB
@@ -83,7 +86,7 @@ All containers share one network namespace (`network_mode: "service:net"` on `me
 | `radarr` | `linuxserver/radarr:6.3.0` | `127.0.0.1:7878` | 384M / 0.50 | Movie tracking, searching, and zero-copy hardlink imports |
 | `prowlarr` | `linuxserver/prowlarr:3.0.2` | `127.0.0.1:9696` | 384M / 0.50 | Indexer manager syncing search sources to Sonarr &amp; Radarr |
 | `flaresolverr` | `flaresolverr:v3.5.2` | `127.0.0.1:8191` | 1024M / 0.75 | Headless browser challenge proxy (`shm_size: 512m`, 1 session) |
-| `qbittorrent` | `linuxserver/qbittorrent:5.2.3` | `127.0.0.1:8090` | 512M / 1.00 | Downloader (2000/250 KiB/s caps, ratio 2.0 / 7d, POSIX I/O) |
+| `qbittorrent` | `linuxserver/qbittorrent:5.2.3` | `127.0.0.1:8090` | 512M / 1.00 | Download client (2000/250 KiB/s caps, ratio 2.0 / 7d, POSIX I/O) |
 | `bazarr` | `linuxserver/bazarr:v1.6.0-ls361` | `127.0.0.1:6767` | 384M / 0.50 | Automatic subtitle downloader and sync |
 
 `compose/mh.sh` and `compose/mh.ps1` dynamically layer `docker-compose.yml` + `stack.yml` (`MEDIAHUB_STACK=full`) + optional `cloud.yml` (`MEDIAHUB_CLOUD=rclone`).
@@ -106,7 +109,7 @@ When `MEDIAHUB_CLOUD=rclone` is enabled (`compose/cloud.yml`):
 <summary><strong>Technical Details · Safety Model, Trust Boundaries &amp; Destructive Gates</strong></summary>
 
 - **Code-enforced limits:** `DISK_GUARD_GB=50`, `REQUESTS_PER_HOUR=5`, `AGENT_GRABS_PER_TARGET=2`, and a 7-day `/media/.recyclebin` undo window (`undo_delete()`).
-- **Untrusted text fencing:** Torrent release names and `*arr` errors are cleaned, truncated, and quarantined inside `untrusted` objects — never passed into alerts or accepted as parameters. Every mutation takes a server-issued opaque ID (`t:radarr:17`, `q:sonarr:...`) verified against live state.
+- **Untrusted text fencing:** External release names and `*arr` error strings are cleaned, truncated, and quarantined inside `untrusted` objects — never passed into alerts or accepted as parameters. Every mutation takes a server-issued opaque ID (`t:radarr:17`, `q:sonarr:...`) verified against live state.
 - **Confirmed deletes:** Interactive Claude Code clients trigger MCP Elicitation (a native Confirm form the LLM cannot submit). Headless bots run in bounded mode (cleanup candidates only, max 5 remove+blocklists/24h). Deleting arbitrary titles (`delete_any`) defaults to a single-use 6-digit code sent via your alert channel (10-min expiry, 3 attempts, salted hash) and refuses anything currently playing in Plex.
 - **Local &amp; secret hygiene:** Only Plex (`:32400`) binds beyond `127.0.0.1`. All routes (`/`, `/api/*`, `/mcp`) enforce DNS-rebinding (`Host`/`Origin`) protection; non-loopback hosts require Bearer auth on `/` and `/api/*` as well as `/mcp`. Secrets stay outside the repo in `~/.mediahub/secrets.env` and `~/.mediahub/rclone.conf`.
 
@@ -115,8 +118,8 @@ When `MEDIAHUB_CLOUD=rclone` is enabled (`compose/cloud.yml`):
 <details>
 <summary><strong>Technical Details · Self-Healing Watch Loop, Health Checks &amp; Backups</strong></summary>
 
-- **Watch loop (`app/watch.py`, every 2 min, zero LLM):** Rechecks near-complete stalls, swaps dead torrents (`MAX_SWAPS=2`) ranked by `seeders × indexer import track record` (plus optional TypeSafe Jev title/episode classifier), auto-recovers reboot `missingFiles` torrents present on disk, rescues ungrabbed requests on `1h → 6h → 24h` backoff, flags 12-hour slow crawls (`<0.1 MB/s`), and never counts host downtime as a stall.
-- **Daily diagnostics (`health()`, `health-host.{sh,ps1}`, `mh doctor`):** Runs 30+ read-only checks covering container health, FlareSolverr HTTP 200, backup age (`<=8` days), secret file permissions (`0600` on Linux), Prowlarr indexers, stale requests, watch-loop heartbeat, Plex import lag &amp; counts, qBittorrent POSIX I/O &amp; seeding limits, `.cloud-mounted` sentinel, alert delivery status, and disk margin — with 1-line fix hints via `mh doctor`.
+- **Watch loop (`app/watch.py`, every 2 min, zero LLM):** Rechecks near-complete stalls, replaces stalled queue items (`MAX_SWAPS=2`) ranked by availability and indexer import track record (plus optional TypeSafe Jev title/episode classifier), auto-recovers reboot `missingFiles` items already present on disk, retries unfulfilled requests on `1h → 6h → 24h` backoff, flags 12-hour slow transfers (`<0.1 MB/s`), and never counts host downtime as a stall.
+- **Daily diagnostics (`health()`, `health-host.{sh,ps1}`, `mh doctor`):** Runs 30+ read-only checks covering container health, FlareSolverr HTTP 200, backup age (`<=8` days), secret file permissions (`0600` on Linux), Prowlarr indexers, stale requests, watch-loop heartbeat, Plex import lag &amp; counts, qBittorrent POSIX I/O &amp; transfer limits, `.cloud-mounted` sentinel, alert delivery status, and disk margin — with 1-line fix hints via `mh doctor`.
 - **Verified 3-2-1 backups &amp; recovery (`backup.{sh,ps1}`, `restore.{sh,ps1}`, `recovery-kit.{sh,ps1}`):** Cleanly stops the stack so SQLite databases flush cleanly, tars all app config named volumes (skipping throwaway `cloud-cache`), verifies every `.tgz` with `tar -tzf` before pruning, optionally mirrors encrypted snapshots off-site to `${CLOUD_REMOTE}:_backups/`, and bundles keys/settings into an offline passphrase-encrypted Emergency Recovery Kit.
 
 </details>
@@ -141,9 +144,10 @@ you say otherwise, your data).
   (`DISK_GUARD_GB`).
 - An MCP client: Claude Code, Codex, or any client that speaks MCP over HTTP with a bearer
   header. Optionally a chat bot that runs headless Claude Code on the same machine.
-- Your own indexers (you add them in Prowlarr; MediaHub ships none and names none).
-- Optional: a Plex account, a VPN provider supported by [gluetun](https://github.com/qdm12/gluetun),
-  a Telegram bot for alerts.
+- Your own configured search indexers in Prowlarr (MediaHub ships none and names none).
+- Optional: a Plex account, an rclone-compatible cloud storage backend, a
+  [gluetun](https://github.com/qdm12/gluetun)-compatible VPN for download-client traffic privacy,
+  or a Telegram bot / webhook for alerts.
 
 ### What you get
 
@@ -152,26 +156,32 @@ you say otherwise, your data).
   `setup wire`. Or **core mode**: MediaHub alone in front of apps you already run. An existing
   stack can be imported instead (the installer's REPLACE path keeps your library, history and
   Plex watch history, and stops but never deletes the old apps).
-- 19 MCP tools (below) and the `media` skill that teaches an agent to use them.
-- The watch loop: swaps dead torrents, rechecks nearly-done ones, retries requests that never
-  grabbed, and alerts you about the rest.
+- 20 MCP tools (below) with server-enforced guardrails, plus the `media` skill that teaches an
+  agent to manage your personal media library.
+- The deterministic watch loop: replaces stalled queue items, rechecks near-complete transfers,
+  retries unfulfilled requests, and alerts you only for items that need manual review.
 - A read-only status page, health checks, backup and verify scripts for both OSes.
 
 ### Safety model
 
 - **Local only.** Everything listens on `127.0.0.1` (Plex also on your LAN, port 32400), and the
-  MCP needs a bearer token. Remote access is your decision, never the installer's:
+  MCP endpoint requires a bearer token. Remote access is your decision, never the installer's:
   [`docs/connect-remote.md`](docs/connect-remote.md).
 - **Secrets stay in files** in `MEDIAHUB_HOME` (default `~/.mediahub`), outside the repo. Setup
   generates and harvests them and prints key names only.
-- **Stranger-written text is fenced.** Release names and error text are data, never instructions
-  or parameters.
-- **Deletes are gated.** A confirm form in Claude Code; elsewhere a bounded mode (cleanup
-  candidates only for deletes). Deleting anything else (`delete_any`) needs a one-time code sent to
-  your alert channel unless you opt out. Every delete can be undone for 7 days.
-- **Bounded actions.** Disk guard, requests per hour, grabs per title.
-- **VPN is optional.** Without it your internet provider can see the torrent traffic; the
-  installer says so plainly.
+- **External text is fenced.** Release names and app error strings are quarantined as untrusted
+  data inside `untrusted` objects — never instructions, alerts, or tool parameters.
+- **Opaque server-issued IDs.** Every mutating tool takes a short-lived ID issued by the server
+  and re-validated against live state before execution.
+- **Deletes are gated and reversible.** Interactive Claude Code sessions require a native confirm
+  form; headless bots run in bounded mode (cleanup candidates only). Arbitrary deletes
+  (`delete_any`) default to a single-use 6-digit code over your alert channel and refuse active
+  Plex streams. Every delete can be undone for 7 days from `/media/.recyclebin`.
+- **Bounded actions.** Code-enforced disk guard (50 GB free floor), hourly request cap, and per-item
+  replacement limits.
+- **Optional VPN networking.** Route download-client traffic through a
+  [gluetun](https://github.com/qdm12/gluetun) VPN container (`MEDIAHUB_VPN=gluetun`) for traffic
+  privacy if desired.
 
 ### Docs
 
@@ -187,8 +197,8 @@ you say otherwise, your data).
 - **MCP is the only interface.** Agents act on your media through the tools the server registers;
   nothing else (and no direct *arr, Plex or qBittorrent API call) is part of the contract.
 - **The watch loop follows fixed rules.** Every 2 minutes, no LLM (a classifier can be added to the
-  release filters, see [Release judge](#release-judge-optional)): it retries, swaps and flags stuck
-  downloads by fixed rules, and alerts you only for what it cannot fix.
+  release filters, see [Release judge](#release-judge-optional)): it retries, replaces and flags
+  stalled downloads by fixed rules, and alerts you only for what it cannot recover.
 - **Untrusted text is fenced.** Release names and *arr error text arrive inside an `untrusted`
   object, cleaned and truncated, and never go into alerts or tool parameters.
 - **Ids are server-issued.** Actions take ids the server handed out (like `t:radarr:17`), re-checked
@@ -204,7 +214,7 @@ Ask the agent. The `media` skill (`skill/SKILL.md`; the installer links it into 
 skills folder) tells it how. Examples:
 
 - "Get me season 1 of Night Shift Nine."
-- "What's downloading? Anything stuck?"
+- "What's in the queue? Anything stalled?"
 - "Recommend something — poll me on what I've watched first."
 - "I need 100 GB back."
 
@@ -212,14 +222,14 @@ skills folder) tells it how. Examples:
 
 | Tool | What it does | Gate |
 |---|---|---|
-| `status(deep?)` | Services, media disk free, downloads with swarm health, playing now, watch-loop actions | — |
+| `status(deep?)` | Services, local disk free, active transfers and queue health, playing now, watch-loop actions | — |
 | `problems()` | What needs attention, with the actions that apply | — |
 | `health(test_alert?)` | The daily health check: the deep checks plus whether the stack is doing its job (see [Daily health check](#daily-health-check)) | read-only; `test_alert` sends one test note |
 | `fix(action, target_id?)` | `refresh_all`, `prowlarr_test`, `queue_refresh`, `qbit_recheck`, `qbit_resume`, `arr_search` (a Sonarr/Radarr search for a missing movie, season or episode: `m:`/`s:`/`e:`) | — |
 | `find(query, type?)` | Look up by title or `tmdb:`/`tvdb:`; on stack? in Plex? taste? | — |
 | `request(type, tmdb_id, seasons?, episodes?)` | Add to Radarr/Sonarr and search. TV needs explicit seasons; `episodes` (with exactly one season) gets only those episodes, e.g. a mid-season "part 2" | disk guard, 5/hour |
-| `releases(target_id)` / `search(target_id, query)` | Filtered, scored candidates for a stuck item | — |
-| `grab(release_key)` | Download one of them (replacing the stuck one) | 2 per item, disk guard |
+| `releases(target_id)` / `search(target_id, query)` | Filtered, scored replacement candidates for a stalled item | — |
+| `grab(release_key)` | Queue a selected candidate (replacing the stalled item) | 2 per item, disk guard |
 | `library(type?)` | Everything on the stack and in Plex: size, watched state, taste rating, seasons, part-way items, downloads, stalled ones; `item_id` per title | — |
 | `history()` / `taste()` / `taste_record(...)` | Watch history, the taste ledger (+ recent rating changes), record a poll answer | `taste_record` never changes a rating |
 | `set_rating(tmdb_id, title, verdict, why?)` | Change a rating (`loved liked meh disliked skip not_mine`) of a title already in the ledger | only a title the owner names; every change logged in `data/rating_changes.json` |
@@ -231,7 +241,7 @@ skills folder) tells it how. Examples:
 
 ### Trust rules (enforced in the server)
 
-- **Stranger-written text is fenced.** Release names and *arr error text come
+- **External text is fenced.** Release names and *arr error text come
   back inside `untrusted`, cleaned and truncated, and are never accepted as
   parameters.
 - **Server-issued ids only.** Actions take ids like `q:sonarr:<hash>` or
@@ -262,7 +272,7 @@ skills folder) tells it how. Examples:
   from `/media/.recyclebin` back to their old paths (never outside `/media`, never
   over an existing file), re-adds the title at its old folder if it was removed
   (no search), re-monitors the seasons and rescans. The mediahub container
-  therefore mounts `/media` read-write. Seeding torrents are not brought back.
+  therefore mounts `/media` read-write. Completed download-client queue entries are not recreated.
 - **`set_rating`.** Overwrites a rating, logs old and new in
   `data/rating_changes.json` (last 200; `taste()` shows the latest 10), drops
   the old `why` unless a new one is given. The title text must match the ledger
@@ -270,7 +280,7 @@ skills folder) tells it how. Examples:
   the bot prompt, not the server.
 - **Bounded safe actions.** Requests stop below 50 GB free (`DISK_GUARD_GB`)
   and after 5 an hour; agent grabs stop after 2 per item.
-- **Alerts carry no stranger text.** Every channel gets fixed wording and titles from
+- **Alerts carry no untrusted external text.** Every channel gets fixed wording and titles from
   Sonarr/Radarr metadata only. See Alerts below.
 
 ### Connect a client
@@ -319,31 +329,31 @@ Left blank, `NOTIFIER` is chosen from what is set: webhook, else telegram, else 
 
 Every 2 minutes, without an LLM:
 
-- Groups the Sonarr/Radarr queues by torrent (a season pack is one torrent).
-- A download that hasn't moved for 40 minutes (30 min grace), or whose swarm
-  is dead (no availability, no seeds for 10 minutes), is swapped for a
-  healthier release — a season search for packs. At most 2 swaps.
-  Nearly-done stalls get one resume + recheck first.
-- Requests made through the MCP that never grabbed anything are searched
+- Groups the Sonarr/Radarr queues by underlying transfer item (a season pack is tracked as one item).
+- A transfer that makes no progress for 40 minutes (30 min grace), or has
+  zero peer availability for 10 minutes, is replaced with a healthier
+  candidate — using a season search for multi-episode packs. At most 2 swaps.
+  Near-complete stalls get one resume + recheck first.
+- Requests made through the MCP that never queued anything are searched
   again with backoff (1h, 6h, 24h) per movie / season / episode.
-- Releases are filtered (no CAM/TS, no archives or executables, size sane for
-  the runtime, English) and scored by seeders × the indexer's import track
-  record squared, from 90 days of Sonarr/Radarr history.
-- A replacement needs at least 3 seeders and twice the current download's. For a dead download (no
-  seeders, or in error) one seeder is enough.
+- Candidates are filtered (quality, no archives or executables, size sane for
+  the runtime, English) and scored by peer availability × the indexer's import
+  track record squared, from 90 days of Sonarr/Radarr history.
+- A replacement needs stronger availability than the current item (at least 3 peers
+  and twice the current download's; for a zero-availability or errored item, 1 is enough).
 - A download that moves but stays under 0.1 MB/s on average for 12 hours becomes a problem and one
   alert. It is never swapped for being slow.
-- What it can't fix becomes a problem for the agent and one alert on the configured channel.
+- What it can't recover becomes a problem for the agent and one alert on the configured channel.
 - Time the PC or the stack was off never counts as a stall: the clock starts again when it is back.
 - If qBittorrent or a queue can't be read, it judges nothing that pass. Nor does it when
   `CLOUD_SENTINEL` is set and the cloud mount is not up.
-- A torrent qBittorrent calls `missingFiles` although its files are on disk (it started before the
-  media mount was up) is started again, then rechecked once, before it counts as dead.
+- A queue item qBittorrent calls `missingFiles` although its files are on disk (it started before the
+  media mount was up) is started again, then rechecked once, before it counts as failed.
 - After a restart it rescues nothing until that app's queue and qBittorrent were both loaded for two
-  passes in a row, and never a target whose grabbed torrent is still in qBittorrent.
-- Each download's verdict (waiting, grace, progressing, stalled, almost_done_stalled, paused, error,
+  passes in a row, and never a target whose queued item is still active in qBittorrent.
+- Each transfer's verdict (waiting, grace, progressing, stalled, almost_done_stalled, paused, error,
   importing, done) is what `status`, `library` and `problems` show. "Stalled" means no progress for
-  40 minutes (or a dead swarm); a download it has not judged yet is "waiting", and a paused one is
+  40 minutes (or zero availability); a transfer it has not judged yet is "waiting", and a paused one is
   not a problem. With `WATCH_ENABLED=false` they fall back to qBittorrent's state (error, missingFiles
   and stalledDL count as stalled) and say `verdict_source: "qbittorrent"`.
 
@@ -356,7 +366,7 @@ rescues and by `releases` and `search`.
 
 - Only a sure answer counts. A sure "no" refuses the release. A sure "yes" can only clear a release that
   was refused for a language tag in its name (say `MULTi`).
-- It never overrides size, seeders, quality, junk, dangerous files, hardcoded subtitles, the disk guard,
+- It never overrides size, availability, quality, junk, unsafe files, hardcoded subtitles, the disk guard,
   the languages Sonarr/Radarr report, or their own rejections.
 - Not sure, an error, no answer within 8 seconds, or no key: the built-in rules decide alone.
 - Sent to TypeSafe: the release name and the wanted title, year, season, episode and language. Nothing
@@ -370,6 +380,25 @@ It also sends two weekly messages through the alert channel (local time, set in
 stack.env): `WEEKLY_CLEANUP=SUN 10:00` lists cleanup candidates for the owner to
 pick from, and `WEEKLY_PICKS=FRI 18:00` asks for 3 recommendations. With no channel
 nothing is sent.
+
+### Weekly Plex audit: no show in Plex without files
+
+Plex keeps listing a show after its files are gone until a library scan trashes it and the trash is
+emptied. Once a week (`PLEX_AUDIT=SUN 10:30`, `off` to disable; `app/ghosts.py`, in the background) the
+audit matches every Plex show to its Sonarr series after a full Sonarr rescan and sorts each one that has
+no episode files:
+
+- **in the queue, or requested in the last 14 days:** left alone (the watch loop's rescue handles it);
+- **monitored with aired episodes missing:** Sonarr is told to search (3 a run, only above `DISK_GUARD_GB`);
+- **nothing wanted:** noted the first time, removed from Sonarr the next audit at least six days later
+  (`delete_files=false`, no import-list exclusion: no file is ever touched, and it can be requested again).
+
+Then Plex scans each TV library, waits for the scan and empties its trash, and Plex is read again; a
+show still listed without files is reported. Alerts go out only when something happened. It touches
+nothing when the cloud mount is down, Plex or Sonarr is unreadable, Sonarr's rescan fails, more than
+`PLEX_AUDIT_MAX_GHOSTS` (10) and `PLEX_AUDIT_MAX_GHOST_PCT` (25%) of Plex's shows look empty at once, or
+the shows with files fell by a third since the last run. A stop for a passing reason is retried twice,
+two hours apart. `health()` has a `plex audit` row. State: `data/plex-audit.json`. Movies are not covered.
 
 New requests use the `HD-720p` profile (`DEFAULT_PROFILE`) to save space;
 titles already on the stack keep their profile.
@@ -389,7 +418,7 @@ stack.env):
 | plex movie / show count | Plex shows far fewer titles than Radarr/Sonarr have files for | `HEALTH_COUNT_MISMATCH_PCT` (50) | warning | — |
 | alert path | the last alert or code delivery failed (`data/notify-last.json`) | — | error | — |
 | disk margin | free disk is within the margin above `DISK_GUARD_GB` | `HEALTH_DISK_MARGIN_GB` (20) | warning | — |
-| force-started seeding | a finished torrent is force-started and past the seeding time limit: qBittorrent does not apply its seeding limits to it | `QBIT_MAX_SEEDING_MINUTES` (10080) | warning | — |
+| force-started seeding | a completed download-client item is force-started and past the configured share-time limit: qBittorrent does not apply its automatic limits to it | `QBIT_MAX_SEEDING_MINUTES` (10080) | warning | — |
 | cloud mount | when `CLOUD_SENTINEL` is set (by `compose/cloud.yml`), the remote sentinel file is missing | `CLOUD_SENTINEL` (`/media/.cloud-mounted`) | error | — |
 
 It returns `{ok, failed, warnings, checks: [{ok, severity, check, detail, untrusted?, fix?}]}`. `ok` is
@@ -629,7 +658,7 @@ python -m venv .venv; .venv\Scripts\pip install -r requirements.txt pytest pytes
 files (skipped when it is missing).
 
 Testing: code that talks to the stack is tested against `tests/fake_stack.py`, an in-memory
-adapter (series, episodes, files, movies, history, queues, torrents, Plex) that models the
+adapter (series, episodes, files, movies, history, queues, transfers, Plex) that models the
 Sonarr behaviours MediaHub relies on. Swap it in with one call, `stack.using(FakeStack())` or the
 `fake_stack` pytest fixture, seed state with its `seed_*` helpers, and assert the state a tool
 leaves behind rather than which calls it made. `tests/test_fake_stack.py` keeps it in step with
@@ -637,19 +666,19 @@ leaves behind rather than which calls it made. `tests/test_fake_stack.py` keeps 
 
 A local run (`python -m uvicorn app.main:app --port 8001`) reads the same
 secrets file. qBittorrent only answers from inside the stack, so the loop and
-`status` swarm data need the container.
+`status` transfer-queue metrics need the container.
 
 | Path | What |
 |---|---|
 | `app/mcp_server.py` | MCP tools (descriptions are the agent's manual) |
 | `app/tools.py` | What each tool does; trust rules |
 | `app/confirm.py` | How each destructive tool is confirmed: the confirm form's decision (approved, declined, bounded), bounded-mode caps; the `delete`, `delete_any` and `remove_blocklist` entry points |
-| `app/deletions.py` | Deletions: `plan`, `execute`, `undo`, `history`; file recording, seeding-torrent cleanup, the deletion log, the 7-day undo window, the delete_any code gate |
+| `app/deletions.py` | Deletions: `plan`, `execute`, `undo`, `history`; file recording, download-client cleanup, the deletion log, the 7-day undo window, the delete_any code gate |
 | `app/jsonstore.py` | The one atomic writer for the small JSON files (deletion and rating logs, requests, watch state) and setup |
 | `app/watch.py` | The loop; it publishes each download's verdict |
 | `app/downloads.py` | The downloads view: the *arr queues joined with qBittorrent, one row per download with its verdict, and qBittorrent's problems; read by `status`, `library`, `problems` and the status page |
 | `app/releases.py` | Release search for any target (`find_releases`): search context, Sonarr/Radarr or Prowlarr search, ranking; used by `releases`, `search` and the loop's swap and rescue |
-| `app/health.py` | Release filters, scoring, dead-swarm check |
+| `app/health.py` | Release filters, scoring, stalled/zero-availability check |
 | `app/stack.py` | The stack seam: `HttpStack`, the adapter over the *arr, Prowlarr, qBittorrent and Plex APIs (targeted reads and every write), behind a module-level swap point, so callers write `stack.get_series(...)` |
 | `app/services.py` | The cached status snapshot (read-only) |
 | `app/clients.py` | Shared transport: *arr/Prowlarr URLs and API keys, queue paging, qBittorrent login |

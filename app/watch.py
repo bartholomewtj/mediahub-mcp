@@ -458,6 +458,13 @@ async def _weekly(state: dict[str, Any], now: datetime) -> None:
                     f"Could free {out.get('total_gb')} GB (disk free {out.get('disk_free_gb')} GB): {top}."))
         except Exception as exc:
             log.warning("weekly cleanup suggestion failed: %s", exc)
+    from . import ghosts   # ghosts uses this module's mount check and missing_episodes
+    due = weekly_due(config.PLEX_AUDIT, local, fired.get("plex_audit"))
+    if due:
+        fired["plex_audit"] = due
+        ghosts.spawn(now)
+    elif ghosts.retry_due(now):    # the last audit stopped for a passing reason (mount, Plex or Sonarr down)
+        ghosts.spawn(now)
     due = weekly_due(config.WEEKLY_PICKS, local, fired.get("picks"))
     if due:
         fired["picks"] = due

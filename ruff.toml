@@ -1,0 +1,5 @@
+target-version = "py312"
+exclude = [".venv", ".git", ".ruff_cache"]
+
+[lint]
+select = ["E9", "F"]

@@ -30,6 +30,18 @@ def no_jev(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def plex_audit_off_in_tmp(monkeypatch, tmp_path):
+    """The weekly Plex audit (app/ghosts.py) stays off in tests unless one turns it on, and its state
+    file goes to a per-test folder, never the repo's data/."""
+    from app import ghosts
+    monkeypatch.setattr(config, "PLEX_AUDIT", "off")
+    monkeypatch.setattr(ghosts, "STATE_PATH", tmp_path / "plex-audit.json")
+    monkeypatch.setattr(ghosts, "POLL_SECONDS", 0.0)
+    monkeypatch.setattr(ghosts, "SCAN_SETTLE_SECONDS", 0.0)
+    monkeypatch.setattr(ghosts, "WAIT_SECONDS", 0.5)
+
+
+@pytest.fixture(autouse=True)
 def no_cached_downloads(monkeypatch):
     """Every test starts without the downloads view's cached join (app/downloads.py)."""
     monkeypatch.setattr(downloads, "_cache", None)
