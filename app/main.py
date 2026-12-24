@@ -4,7 +4,7 @@
 
 - POST /mcp     the agent interface (bearer token; see mcp_server.py)
 - GET  /        read-only status page (no actions)
-- GET  /api/*   the JSON the page reads, and /api/checks for verify-stack.ps1
+- GET  /api/*   the JSON the page reads, /api/checks for verify-stack.ps1, and /api/health for daily probes
 
 The page has no login and no buttons: every action goes through the MCP,
 where the trust rules live. Published on 127.0.0.1 only.
@@ -21,7 +21,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import checks, config, downloads, mcp_server, services, stack, watch as watch_mod
+from . import checks, config, downloads, healthcheck, mcp_server, playback_cache, services, stack, watch as watch_mod
 
 STATIC = Path(__file__).parent / "static"
 
@@ -31,15 +31,17 @@ _mcp_app = mcp_server.http_app()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     stop = asyncio.Event()
-    task = asyncio.create_task(watch_mod.run(stop))
-    async with mcp_server.mcp.session_manager.run():
-        yield
-    stop.set()
-    task.cancel()
+    tasks = [asyncio.create_task(watch_mod.run(stop))]
+    if playback_cache.enabled():
+        tasks.append(asyncio.create_task(playback_cache.run(stop)))
     try:
-        await task
-    except asyncio.CancelledError:
-        pass
+        async with mcp_server.mcp.session_manager.run():
+            yield
+    finally:
+        stop.set()
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 app = FastAPI(title="MediaHub", docs_url=None, redoc_url=None, lifespan=lifespan)
@@ -138,6 +140,14 @@ def _download_key(row: dict[str, Any]) -> str:
 async def deep_checks() -> dict[str, Any]:
     """Deep health checks (verify-stack.ps1 calls this). No secrets in the output."""
     return await checks.run_all()
+
+
+@app.get("/api/health")
+async def health_report() -> dict[str, Any]:
+    """Read-only daily health check (same checks as the health() MCP tool, never sends test alerts).
+    No secrets in the output; healthcheck rows fence stranger/arr titles and reasons under
+    `untrusted` (deep check rows from checks.run_all() carry connection error text in `detail`)."""
+    return await healthcheck.run(test_alert=False)
 
 
 @app.get("/api/watch")

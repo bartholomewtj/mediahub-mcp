@@ -5,7 +5,7 @@ set -euo pipefail
 
 REMOTE="${CLOUD_REMOTE:-gdrive_crypt}"
 LIB_DIRS="${CLOUD_LIBRARY_DIRS:-Shows,Movies}"
-CACHE_MAX_SIZE="${CLOUD_CACHE_MAX_SIZE:-50G}"
+CACHE_MAX_SIZE="${CLOUD_CACHE_MAX_SIZE:-160000000000B}"
 CACHE_MAX_AGE="${CLOUD_CACHE_MAX_AGE:-168h}"
 PUID="${PUID:-1000}"
 PGID="${PGID:-1000}"
@@ -34,15 +34,16 @@ if [ ! -s "$RCLONE_SRC" ]; then
     exit 1
 fi
 
-# Copy read-only host config into a writable dir so rclone can atomically save
-# refreshed OAuth access tokens without hitting EBUSY on a single-file bind mount.
+for mnt in "$MERGED_MNT" "$REMOTE_MNT"; do
+    fusermount3 -uz "$mnt" 2>/dev/null || umount -l "$mnt" 2>/dev/null || true
+done
 mkdir -p /config/rclone "$REMOTE_MNT" "$MERGED_MNT" /cache
+if [ -n "$(find "$MERGED_MNT" -mindepth 1 -maxdepth 1 -print -quit)" ]; then
+    echo "cloud: refusing to cover a non-empty mountpoint" >&2
+    exit 1
+fi
 cp "$RCLONE_SRC" "$RCLONE_CONF"
 chmod 600 "$RCLONE_CONF"
-
-# Clear any stale FUSE mounts left behind by an unclean container stop.
-fusermount3 -uz "$MERGED_MNT" 2>/dev/null || umount -l "$MERGED_MNT" 2>/dev/null || true
-fusermount3 -uz "$REMOTE_MNT" 2>/dev/null || umount -l "$REMOTE_MNT" 2>/dev/null || true
 
 # Ensure top-level folders and the recycle bin exist on the remote so mergerfs can
 # execute server-side renames into .recyclebin without downloading cloud files locally.
@@ -72,10 +73,10 @@ rclone mount "${REMOTE}:" "$REMOTE_MNT" \
     --cache-dir /cache \
     --vfs-cache-max-size "$CACHE_MAX_SIZE" \
     --vfs-cache-max-age "$CACHE_MAX_AGE" \
-    --vfs-read-chunk-size 32M \
-    --vfs-read-chunk-size-limit 128M \
-    --vfs-read-chunk-streams 0 \
-    --vfs-read-ahead 8M \
+    --vfs-cache-min-free-space "${CLOUD_CACHE_MIN_FREE:-50G}" \
+    --vfs-read-chunk-size "${CLOUD_READ_CHUNK_SIZE:-4M}" \
+    --vfs-read-chunk-streams "${CLOUD_READ_STREAMS:-4}" \
+    --vfs-read-ahead "${CLOUD_READ_AHEAD:-128M}" \
     --vfs-read-wait 5ms \
     --vfs-fast-fingerprint \
     --no-checksum \

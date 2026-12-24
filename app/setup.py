@@ -133,7 +133,7 @@ def arr_no_ntfy(c: httpx.Client, app: str, check: bool) -> list[str]:
 
 # Deletes go to /media/.recyclebin. A week keeps an undo window for deletes made
 # without a confirm form (the media bot's bounded mode). Sonarr and Radarr ship with no
-# recycle bin folder (deletes are permanent and undo_delete refuses), so an empty one is
+# recycle bin folder (deleted files are gone for good, so MediaHub refuses to delete), so an empty one is
 # set here; a folder the owner already chose is left alone.
 RECYCLE_DAYS = 7
 RECYCLE_BIN = "/media/.recyclebin"
@@ -152,7 +152,7 @@ def arr_recycle(c: httpx.Client, app: str, check: bool) -> list[str]:
     drift = []
     change: dict = {}
     if not (cfg.get("recycleBin") or "").strip():
-        drift.append(f"{app} has no recycle bin folder (deletes are permanent), want {RECYCLE_BIN}")
+        drift.append(f"{app} has no recycle bin folder (MediaHub refuses to delete without one), want {RECYCLE_BIN}")
         change["recycleBin"] = RECYCLE_BIN
     if cfg.get("recycleBinCleanupDays") != RECYCLE_DAYS:
         drift.append(f"{app} recycle bin keeps {cfg.get('recycleBinCleanupDays')} day(s), want {RECYCLE_DAYS}")

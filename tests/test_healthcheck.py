@@ -362,3 +362,31 @@ def test_arr_search_refuses_bad_targets(fake_stack):
     assert fake_stack.commands == []
 
 
+# ------------------------------------------------------------------ GET /api/health
+
+def test_api_health_returns_read_only_healthcheck_and_ignores_test_alert(fake_stack, webhook, monkeypatch):
+    import httpx
+    from app import main
+
+    monkeypatch.setattr(checks, "run_all", AsyncMock(return_value={
+        "ok": True, "failed": 0, "checks": [{"ok": True, "check": "sonarr up", "detail": "version 4"}]}))
+    monkeypatch.setattr(config, "WATCH_ENABLED", False)
+    posted = AsyncMock(return_value=True)
+    monkeypatch.setattr(notify, "_post", posted)
+    fake_stack.seed_indexer(1, "Alpha", disabled_till=iso(datetime.now(timezone.utc) + timedelta(hours=1)))
+    fake_stack.seed_movie(2, "Glass <b>Orchard</b>", tmdb_id=20, size=None, added="2020-01-01T00:00:00Z")
+
+    async def fetch():
+        transport = httpx.ASGITransport(app=main.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1:8000") as client:
+            return await client.get("/api/health?test_alert=true")
+
+    resp = run(fetch())
+    assert resp.status_code == 200
+    out = resp.json()
+    assert set(out) == {"ok", "failed", "warnings", "checks"}
+    assert out["ok"] is False and out["failed"] == 1 and out["warnings"] >= 1
+    assert one(out["checks"], "prowlarr indexers working")["fix"] == {"action": "prowlarr_test"}
+    for r in out["checks"]:
+        no_stranger_text(r, "Orchard")
+    posted.assert_not_called()

@@ -32,7 +32,8 @@ run docker. If the MCP server is not connected, say so and stop.
   declined means nothing changed. Elsewhere they run in bounded mode (cleanup
   candidates only for deletes, 5 remove+blocklists a day, files kept 7 days).
   `deleted()` lists every delete (30 days) with whether it can still be undone
-  and the steps to undo it.
+  and the steps to undo it. Any delete is refused while Sonarr or Radarr has no
+  recycle bin, because it couldn't be undone: tell the user what the refusal says.
 - **`delete_any` is how you delete anything** (candidate or not), and only a
   title, seasons or episodes the user named in their own message. A reason in
   their words ("the user asked to delete it" if they gave none). Refused

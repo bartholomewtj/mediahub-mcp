@@ -31,7 +31,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import config, downloads, ids, jsonstore, notify, requests_store, services, stack, taste, watch
+from . import config, downloads, ids, jsonstore, notify, playback_cache, requests_store, services, stack, taste, watch
 from . import health as health_  # the module; `health` below is the MCP tool
 from . import releases as releases_  # the module; `releases` below is the MCP tool
 from .scope import WHOLE, Episodes, Scope, ScopeError, Seasons
@@ -148,6 +148,8 @@ async def status(deep: bool = False) -> dict[str, Any]:
                                for a in (wsnap.get("actions") or [])[:8]]},
         "alerts": {"channel": notify.channel(), "delete_any": delete_any_mode()},
     }
+    if playback_cache.enabled():
+        out["playback_cache"] = playback_cache.status()
     if deep:
         from . import checks
         out["checks"] = await checks.run_all()

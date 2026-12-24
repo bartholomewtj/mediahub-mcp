@@ -381,6 +381,15 @@ class FormConfirmed(Base):
         self.assertEqual(confirm.decision(CancelledElicitation()), "bounded")
         self.assertEqual(confirm.decision(AcceptedElicitation(data=confirm.NoForm(reason="x"))), "bounded")
 
+    def test_destructive_tools_receive_the_full_elicitation_outcome(self):
+        """The framework must pass AcceptedElicitation/DeclinedElicitation/CancelledElicitation to
+        confirm.decision, not the bare form data (which aborts on cancel and loses an unticked box)."""
+        from app import mcp_server as ms
+        from mcp.server.mcpserver.resolve import find_resolved_parameters
+        for fn in (ms.delete, ms.remove_blocklist):
+            (_, wants_union), = find_resolved_parameters(fn).values()
+            self.assertTrue(wants_union, fn.__name__)
+
     def test_remove_blocklist_decisions(self):
         """declined: nothing happens. approved: done, no alert. bounded: done, alert, logged."""
         self.downloads("abc", "def")
@@ -554,6 +563,148 @@ class PlanReadsOnce(Base):
         row = self.log()[0]
         self.assertEqual((row["files"], row["folder"], row["season_numbers"]), ([], None, None))
         self.assertIsNone(run(deletions.history())["deletes"][0]["undo_id"])
+
+
+# ------------------------------------------------------------------ the delete tool and its form, end to end
+
+class ThroughTheForm(Base):
+    """What an interactive client does: call the delete tool, get the confirm form, answer it."""
+
+    def setUp(self):
+        super().setUp()
+        p = patch.object(deletions.notify, "send", AsyncMock(return_value=True))
+        p.start()
+        self.addCleanup(p.stop)
+        self.fake = self.enterContext(stack.using(FakeStack(free_gb=100.0)))
+        self.fake.seed_show(5, "Show X", tmdb_id=5000, tvdb_id=5001, seasons={1: 1}, on_disk={1: [1]})
+        self.fake.seed_plex_show(50, "Show X", tvdb_id=5001, seasons={1: 1}, watched={1: 1})
+
+    def delete(self, **answer):
+        """Call `delete` as Claude Code and answer its form; returns (what the tool said, forms shown)."""
+        from mcp import types
+        from mcp.client.client import Client
+
+        from app import mcp_server
+        shown = []
+
+        async def form(ctx, params):
+            shown.append(params.message)
+            return types.ElicitResult(**answer)
+
+        async def go():
+            me = types.Implementation(name="claude-code", version="1")
+            async with Client(mcp_server.mcp, client_info=me, elicitation_callback=form) as client:
+                return await client.call_tool("delete", {"candidate_id": "t:sonarr:5"})
+        return run(go()).content[0].text, shown
+
+    def test_ticked_deletes(self):
+        said, shown = self.delete(action="accept", content={"confirm": True})
+        self.assertEqual(json.loads(said)["mode"], "approved")
+        self.assertEqual(len(shown), 1)
+        self.assertIsNone(self.fake.show(5))
+
+    def test_sent_with_the_box_unticked_deletes_nothing(self):
+        said, shown = self.delete(action="accept", content={"confirm": False})
+        self.assertEqual(json.loads(said)["status"], "declined")
+        self.assertEqual(len(shown), 1)
+        self.assertIsNotNone(self.fake.show(5))
+        self.assertEqual(self.fake.log, [])
+
+    def test_no_recycle_bin_is_refused_before_the_form(self):
+        self.fake.bin_path = None
+        said, shown = self.delete(action="accept", content={"confirm": True})
+        self.assertIn("Sonarr has no recycle bin", said)
+        self.assertEqual(shown, [])
+        self.assertIsNotNone(self.fake.show(5))
+        self.assertEqual(self.fake.log, [])
+
+
+# ------------------------------------------------------------------ no recycle bin: nothing is deleted
+
+class NoRecycleBin(Base):
+    """Sonarr and Radarr ship without a recycle bin folder, and then delete files for good."""
+
+    def setUp(self):
+        super().setUp()
+        self.sent, self.code = AsyncMock(return_value=True), AsyncMock(return_value=True)
+        for p in (patch.object(deletions.notify, "send", self.sent),
+                  patch.object(deletions.notify, "send_code", self.code),
+                  patch.object(config, "WEBHOOK_URL", "http://relay.invalid/hook"),
+                  patch.object(config, "WEBHOOK_KEY", "k")):
+            p.start()
+            self.addCleanup(p.stop)
+        self.fake = self.enterContext(stack.using(FakeStack(free_gb=100.0)))
+        self.fake.seed_show(5, "Show X", tmdb_id=5000, tvdb_id=5001, seasons={1: 2}, on_disk={1: [1, 2]})
+        self.fake.seed_plex_show(50, "Show X", tvdb_id=5001, seasons={1: 2}, watched={1: 2})
+        self.fake.seed_movie(17, "Glass Orchard", tmdb_id=910002, year=2017, size=8 * GB)
+
+    def bins(self, **folders):
+        """What each app says its recycle bin is; an exception is raised instead."""
+        async def recycle_bin(app):
+            if isinstance(folders[app], Exception):
+                raise folders[app]
+            return folders[app]
+        self.fake.recycle_bin = recycle_bin
+
+    def refused(self, call, words):
+        with self.assertRaises(tools.ToolError) as cm:
+            run(call)
+        self.assertIn(words, str(cm.exception))
+        self.assertEqual((self.fake.log, self.fake.recycled, deletions.deletion_log.rows()), ([], [], []))
+        self.sent.assert_not_called()
+        self.code.assert_not_called()           # no code for a delete that would be refused anyway
+
+    def test_every_kind_of_delete_is_refused(self):
+        self.bins(sonarr=None, radarr="/media/.recyclebin")
+        for no_code in (True, False):
+            with patch.object(config, "DELETE_ANY_REQUIRE_CODE", not no_code):
+                self.refused(confirm.delete("t:sonarr:5", "approved"), "Sonarr has no recycle bin")
+                self.refused(confirm.delete("t:sonarr:5", "bounded"), "Sonarr has no recycle bin")
+                self.refused(confirm.delete_any("t:sonarr:5", REASON), "Sonarr has no recycle bin")
+                self.refused(confirm.delete_any("t:sonarr:5", REASON, [1]), "Sonarr has no recycle bin")
+                self.refused(confirm.delete_any("t:sonarr:5", REASON, [1], None, [1]), "Sonarr has no recycle bin")
+
+    def test_an_empty_folder_setting_counts_as_none(self):
+        self.bins(sonarr="", radarr="")
+        with patch.object(config, "DELETE_ANY_REQUIRE_CODE", False):
+            self.refused(confirm.delete_any("t:radarr:17", REASON), "Radarr has no recycle bin")
+
+    def test_the_app_that_has_one_still_deletes(self):
+        self.bins(sonarr=None, radarr="/media/.recyclebin")
+        with patch.object(config, "DELETE_ANY_REQUIRE_CODE", False):
+            out = run(confirm.delete_any("t:radarr:17", REASON))
+        self.assertEqual(out["status"], "done")
+        self.assertIsNone(self.fake.movie(17))
+
+    def test_not_deleting_when_the_setting_cannot_be_read(self):
+        self.bins(sonarr=stack.StackError("sonarr GET config/mediamanagement -> HTTP 500"), radarr=None)
+        self.refused(confirm.delete("t:sonarr:5", "approved"), "could not check whether Sonarr has a recycle bin")
+
+    def old_row(self, app):
+        """A delete as 0.3.2 logged it, made while the app had no recycle bin."""
+        row = {"id": f"d_{app}", "at": datetime.now(timezone.utc).isoformat(), "kind": "delete", "mode": "approved",
+               "title": "Delete It", "summary": "Delete It entirely (1.0 GB)", "title_name": "It", "app": app,
+               "tmdb_id": 1, "folder": "/media/TV/It", "files": [{"path": "/media/TV/It/a.mkv", "size": 1}]}
+        rows = deletions.deletion_log.rows() + [row]
+        (self.dir / "deletions.json").write_text(json.dumps(rows), encoding="utf-8")
+
+    def test_deleted_does_not_promise_an_undo_that_cannot_work(self):
+        self.old_row("sonarr")
+        self.old_row("radarr")
+        self.bins(sonarr=None, radarr="/media/.recyclebin")
+        got = {d["undo_id"]: d for d in run(deletions.history())["deletes"]}
+        self.assertFalse(got["d_sonarr"]["undoable"])
+        self.assertIn("Sonarr has no recycle bin", got["d_sonarr"]["undo_steps"][0])
+        self.assertNotIn("undo_delete", " ".join(got["d_sonarr"]["undo_steps"]))
+        self.assertTrue(got["d_radarr"]["undoable"])
+        with self.assertRaises(tools.ToolError) as cm:
+            run(deletions.undo("d_sonarr"))
+        self.assertIn("Sonarr has no recycle bin", str(cm.exception))
+
+    def test_deleted_still_answers_while_an_app_is_down(self):
+        self.old_row("sonarr")
+        self.bins(sonarr=stack.StackError("sonarr is down"), radarr=None)
+        self.assertTrue(run(deletions.history())["deletes"][0]["undoable"])
 
 
 # ------------------------------------------------------------------ a delete that fails part-way

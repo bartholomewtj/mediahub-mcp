@@ -39,8 +39,21 @@ def test_cloud_overlay_structure_and_overrides():
 
 def test_cloud_dockerfile_pins_rclone_version():
     df = (COMPOSE / "cloud" / "Dockerfile").read_text(encoding="utf-8")
-    assert re.search(r"FROM rclone/rclone:1\.\d+\.\d+", df)
+    assert re.search(r"rclone/rclone\.git#[0-9a-f]{40} ", df)
     assert "user_allow_other" in df
+
+
+def test_cloud_image_fixes_and_tests_the_parallel_reader():
+    """Stock rclone hangs a read forever when one parallel chunk fails, so the build must patch and test it."""
+    df = (COMPOSE / "cloud" / "Dockerfile").read_text(encoding="utf-8")
+    steps = [df.index(s) for s in ("git apply /tmp/rclone-parallel-reader.patch",
+                                   "go test ./fs/chunkedreader", "go build ")]
+    assert steps == sorted(steps)
+
+    patch = (COMPOSE / "cloud" / "rclone-parallel-reader.patch").read_bytes()
+    assert b"\r\n" not in patch, "git apply needs LF line endings"
+    for test in (b"TestParallelOpenError", b"TestParallelReadError", b"TestParallelSeekError", b"TestParallelLateEOF"):
+        assert test in patch
 
 
 def test_backup_scripts_exclude_cloud_cache():

@@ -3,6 +3,7 @@
 # live rclone VFS directory cache, verifies each file is visible with matching byte size
 # on /mnt/remote, and only then removes the local copy. Never touches /local/Downloads.
 set -euo pipefail
+source "$(dirname "$0")/retention.sh"
 
 LOCK="/tmp/cloud-mover.lock"
 exec 9>"$LOCK"
@@ -66,16 +67,13 @@ move_dir() {
     esac
 
     # Find eligible local files first to avoid unnecessary rclone API calls when idle.
-    local candidates
+    local -a candidates=() age=()
     if [ "$min_minutes" -gt 0 ]; then
-        candidates="$(find "$src" -type f -mmin "+${min_minutes}" \
-            ! -name '*.part' ! -name '*.!qB' ! -name '.DS_Store' ! -name 'Thumbs.db' ! -name '.cloud-mounted' 2>/dev/null || true)"
-    else
-        candidates="$(find "$src" -type f \
-            ! -name '*.part' ! -name '*.!qB' ! -name '.DS_Store' ! -name 'Thumbs.db' ! -name '.cloud-mounted' 2>/dev/null || true)"
+        age=(-mmin "+${min_minutes}")
     fi
-
-    [ -n "$candidates" ] || return 0
+    mapfile -d '' -t candidates < <(find "$src" -type f "${age[@]}" \
+        ! -name '*.part' ! -name '*.!qB' ! -name '.DS_Store' ! -name 'Thumbs.db' ! -name '.cloud-mounted' -print0)
+    (( ${#candidates[@]} )) || return 0
 
     echo "cloud-mover: uploading eligible files from ${rel} (min-age=${MIN_AGE}, bwlimit=${BWLIMIT})"
     local -a copy_args=(
@@ -109,7 +107,8 @@ move_dir() {
         || rclone rc --url "$RC_URL" vfs/refresh recursive=true >/dev/null 2>&1 || true
 
     local removed=0
-    while IFS= read -r local_file; do
+    for local_file in "${candidates[@]}"; do
+        [[ -z "${retained[$local_file]:-}" ]] || continue
         [ -f "$local_file" ] || continue
         local tail="${local_file#"$src"/}"
         local remote_file="${rem}/${tail}"
@@ -122,7 +121,7 @@ move_dir() {
                 removed=$((removed + 1))
             fi
         fi
-    done <<< "$candidates"
+    done
 
     # Prune now-empty subdirectories inside $src without removing $src itself.
     find "$src" -mindepth 1 -type d -empty -delete 2>/dev/null || true
@@ -137,11 +136,13 @@ fi
 # Collect leaf/title directories (e.g. Movies/<Movie> and Shows/<Show>/<Season>) and
 # process smallest first so local disk space is reclaimed incrementally every few hours.
 work_dirs=()
+roots=()
 IFS=',' read -ra dirs <<< "$LIB_DIRS"
 for d in "${dirs[@]}"; do
     d="$(echo "$d" | xargs)"
     [ -z "$d" ] && continue
     [ -d "/local/$d" ] || continue
+    roots+=("/local/$d")
     while IFS= read -r sub; do
         [ -d "$sub" ] || continue
         work_dirs+=("${sub#/local/}")
@@ -152,6 +153,7 @@ for d in "${dirs[@]}"; do
     )
 done
 
+select_recent "${CLOUD_RECENT_BYTES:-40000000000}" "${CLOUD_RECENT_MINUTES:-10080}" "${roots[@]}"
 for rel in "${work_dirs[@]}"; do
     move_dir "$rel"
 done

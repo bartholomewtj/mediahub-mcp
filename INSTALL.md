@@ -896,8 +896,8 @@ compose/mh.sh run --rm -T setup check | grep recycle
 ```
 
 Check: `OK   sonarr recycle` and `OK   radarr recycle`. A `DRIFT ... no recycle bin folder` line
-means `setup wire` has not run (or failed) for that app: run it again. Without the folder deletes
-are permanent and `undo_delete` refuses.
+means `setup wire` has not run (or failed) for that app: run it again. Without the folder a deleted
+file is gone for good, so MediaHub refuses to delete from that app.
 
 ### 5.6 Plex claimed later
 
@@ -1020,6 +1020,8 @@ Limits of core mode in v0.1: MediaHub mounts MEDIA_ROOT at `/media`. Undo of del
 "Downloads" checks assume the user's apps see the media under the same `/media/...` paths and
 use a recycle bin under `/media`. If their apps use other paths (`/tv`, `/data/media`), tell the
 user that `undo_delete` will not work and deletes are only as reversible as their own apps make them.
+MediaHub refuses to delete from an app that has no recycle bin at all (Sonarr's and Radarr's default);
+the user can set one in that app under Settings > Media Management > Recycling Bin.
 
 ### 5.8 REPLACE only: finish the import
 

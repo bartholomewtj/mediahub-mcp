@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.3.3 — 2026-12-24
+
+**Update if you delete titles with MediaHub.** 0.3.2 and earlier could delete after a "no", and could call a
+permanent delete undoable.
+
+- Fix: a confirm form sent **without ticking the box** no longer deletes. `delete` and `remove_blocklist` never
+  got the form's real outcome: an unticked form still ran the action, a declined one raised an error instead of
+  the declined result, and a cancelled one fell over ("elicitation was cancel") instead of going bounded.
+- Fix: MediaHub refuses to delete from Sonarr or Radarr while that app has **no recycle bin** (their own
+  default), before any form or code. Such a delete can't be undone, yet it went ahead and `deleted()` offered an
+  undo for 7 days. `deleted()` and `undo_delete` now say so for deletes already made that way. A full install
+  isn't affected, because `setup wire` sets the folder. With your own apps, set one under Settings > Media
+  Management > Recycling Bin.
+- Feature: `GET /api/health`, the read-only daily health check for probes on this computer. It needs no token,
+  returns no secrets and never sends a test alert.
+- Change, cloud storage only: the playback cache can grow to **160 GB** instead of 50, and gives space back to keep
+  50 GB of the disk free. Titles from the last 7 days keep their local copy after they upload (the newest 40 GB).
+  For the old sizes, set `CLOUD_CACHE_MAX_SIZE=50G` and `CLOUD_RECENT_BYTES=0` in `stack.env`.
+- Feature, cloud storage only: files are read in four parts at once. With `CLOUD_PREFETCH=true` (off by default)
+  MediaHub also fetches the next two unwatched episodes of a show while someone is watching it.
+- Docs: `request` and `set_rating` take a public TMDB ID. The README said every change needs a server-issued one.
+- Fix: one failed chunk download no longer hangs a cloud episode forever (black screen in Plex, nothing in the
+  logs). rclone's parallel reader (`CLOUD_READ_STREAMS`, on since the playback cache) never noticed a failed
+  chunk and waited for it for good. `mediahub-cloud` now builds rclone 1.76.1 with the fix proposed in
+  rclone PR #9916 (`compose/cloud/rclone-parallel-reader.patch`), so a failed chunk is logged and retried, and
+  a dead remote gives a read error. The first cloud image build now compiles rclone and takes a few minutes.
+
 ## 0.3.2 — 2026-12-15
 
 Weekly Plex library audit, refreshed neutral MCP-guardrail documentation, and lint/CI hygiene.

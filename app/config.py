@@ -145,6 +145,8 @@ DISK_GUARD_GB = float(os.getenv("DISK_GUARD_GB") or "50")
 LOCAL_DISK_PATH = (os.getenv("LOCAL_DISK_PATH") or "").strip()
 # Optional sentinel file on the cloud remote (set by compose/cloud.yml) checked by checks.py.
 CLOUD_SENTINEL = (os.getenv("CLOUD_SENTINEL") or "").strip()
+CLOUD_PREFETCH = _flag("CLOUD_PREFETCH", False)
+CLOUD_CACHE_MAX_SIZE = os.getenv("CLOUD_CACHE_MAX_SIZE") or "160000000000B"
 REQUESTS_PER_HOUR = int(os.getenv("REQUESTS_PER_HOUR") or "5")
 AGENT_GRABS_PER_TARGET = int(os.getenv("AGENT_GRABS_PER_TARGET") or "2")
 

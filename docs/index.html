@@ -1035,7 +1035,7 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
         <div class="slot-list">
           <div class="slot" id="slotDl"><span><code>Downloads/</code></span><span class="fchip" id="chipDl">empty</span></div>
           <div class="slot" id="slotLib"><span><code>Shows/</code> (local)</span><span class="fchip" id="chipLib">empty</span></div>
-          <div class="slot" id="slotCache"><span><code>cloud-cache</code> (50 GB)</span><span class="fchip" id="chipCache">idle</span></div>
+          <div class="slot" id="slotCache"><span><code>cloud-cache</code> (160 GB)</span><span class="fchip" id="chipCache">idle</span></div>
         </div>
       </div>
 
@@ -1066,7 +1066,7 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
         <div class="kv-grid">
           <div class="kv">
             <div class="kv-k">Merged mount</div>
-            <div class="kv-v"><code>mediahub-cloud</code> mounts your encrypted remote at <code>/mnt/remote</code> (<code>--vfs-cache-mode full</code>, 50 GB cache) and merges <code>/local:/mnt/remote</code> with <code>mergerfs</code> (<code>category.create=ff</code>, so all new writes stay local).</div>
+            <div class="kv-v"><code>mediahub-cloud</code> mounts your encrypted remote at <code>/mnt/remote</code> (<code>--vfs-cache-mode full</code>, 160 GB cache) and merges <code>/local:/mnt/remote</code> with <code>mergerfs</code> (<code>category.create=ff</code>, so all new writes stay local).</div>
           </div>
           <div class="kv">
             <div class="kv-k">Mover verification</div>
@@ -1107,7 +1107,7 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
               <tbody>
                 <tr><td><b>mediahub-net</b></td><td class="m">alpine:3.20</td><td class="m">owns ports</td><td class="m">minimal</td><td>Shared network namespace</td></tr>
                 <tr><td><b>mediahub</b></td><td class="m">mediahub-dashboard:local</td><td class="m">127.0.0.1:8000</td><td class="m">256M / 0.35</td><td>MCP server (20 tools), 2-min watch loop, read-only status page</td></tr>
-                <tr><td><b>mediahub-cloud</b></td><td class="m">mediahub-cloud:local</td><td class="m">internal :5572</td><td class="m">512M / 1.00</td><td>Optional rclone 1.68.2 crypt + mergerfs + 30-min mover</td></tr>
+                <tr><td><b>mediahub-cloud</b></td><td class="m">mediahub-cloud:local</td><td class="m">internal :5572</td><td class="m">512M / 1.00</td><td>Optional rclone 1.76.1 (patched) crypt + mergerfs + 30-min mover</td></tr>
                 <tr><td><b>plex</b></td><td class="m">linuxserver/plex:1.43.4</td><td class="m">0.0.0.0:32400</td><td class="m">1536M / 2.00</td><td>Media server for home LAN playback</td></tr>
                 <tr><td><b>sonarr</b></td><td class="m">linuxserver/sonarr:4.0.19</td><td class="m">127.0.0.1:8989</td><td class="m">384M / 0.50</td><td>TV episode tracking and imports</td></tr>
                 <tr><td><b>radarr</b></td><td class="m">linuxserver/radarr:6.3.0</td><td class="m">127.0.0.1:7878</td><td class="m">384M / 0.50</td><td>Movie tracking and imports</td></tr>
@@ -1135,7 +1135,7 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
             </div>
             <div class="kv">
               <div class="kv-k">Untrusted text isolation</div>
-              <div class="kv-v">External release names and *arr error strings are cleaned, truncated, and wrapped in <code>untrusted</code> objects. Mutations only accept server-issued opaque IDs verified against live state.</div>
+              <div class="kv-v">External release names and *arr error strings are cleaned, truncated, and wrapped in <code>untrusted</code> objects. Deletes, undo and download actions only accept server-issued opaque IDs verified against live state.</div>
             </div>
             <div class="kv">
               <div class="kv-k">Network &amp; secret isolation</div>
@@ -1272,14 +1272,14 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
     },
     "s-local": {
       name: "Local Disk (MEDIA_ROOT)",
-      desc: "Holds active transfers, newly imported files for 24 hours, the 50 GB cloud playback cache, and the 7-day recycle bin. Keeping active files local gives instant zero-copy hardlinks and fast Plex intro scanning.",
+      desc: "Holds active transfers, newly imported files for 24 hours, the 160 GB cloud playback cache, and the 7-day recycle bin. Keeping active files local gives instant zero-copy hardlinks and fast Plex intro scanning.",
       subs: [
         ["Downloads & 24h imports", "qBittorrent writes to local <code>Downloads/</code> (never moved to cloud); finished files hardlink into <code>Shows/</code> or <code>Movies/</code>."],
         ["50 GB local disk guard", "MediaHub monitors real local free space via <code>/local-media:ro</code> and stops requests below 50 GB free."],
       ],
       tech: [
         ["Folder layout", "<code>Downloads/</code>, <code>Shows/</code>, <code>Movies/</code>, and <code>.recyclebin/</code> (7-day retention for <code>undo_delete()</code>)."],
-        ["VFS read cache", "When playing cloud-archived titles, rclone caches up to 50 GB of hot video chunks in the local <code>cloud-cache</code> Docker volume."],
+        ["VFS read cache", "When playing cloud-archived titles, rclone caches up to 160 GB of hot video chunks in the local <code>cloud-cache</code> Docker volume."],
       ]
     },
     "s-cloud": {
@@ -1346,7 +1346,7 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
       desc: "Mounts your encrypted rclone remote, merges it with local <code>MEDIA_ROOT</code> at <code>/media</code> via mergerfs, and runs the 30-minute mover for files older than 24 hours.",
       subs: [],
       tech: [
-        ["Container", "<code>mediahub-cloud:local</code> (<code>rclone 1.68.2</code>, <code>mergerfs</code>, <code>fuse3</code>, 512M RAM / 1.00 CPU)."],
+        ["Container", "<code>mediahub-cloud:local</code> (<code>rclone 1.76.1</code> (patched), <code>mergerfs</code>, <code>fuse3</code>, 512M RAM / 1.00 CPU)."],
         ["Restart rule", "Never restart <code>mediahub-cloud</code> alone; cycle the full stack with <code>mh down</code> then <code>mh up -d</code>."],
       ]
     },
@@ -1399,7 +1399,7 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
       steps: [
         { sEdge: "se-local-cloud", sNodes: ["s-cloud", "s-local"], dEdge: "de-cloud-remote", dNodes: ["d-remote", "d-cloud"], rev: true,
           label: "Step 1 / 3 · Decrypt on demand (for cloud files)",
-          text: "If a title has already offloaded to Encrypted Cloud, rclone fetches and decrypts 32–128 MB chunks on demand into the 50 GB local VFS cache." },
+          text: "If a title has already offloaded to Encrypted Cloud, rclone fetches and decrypts 4 MB chunks on demand, four at a time, into the 160 GB local VFS cache." },
         { sEdge: "se-local-plex", sNodes: ["s-local", "s-plex"], dEdge: "de-cloud-plex", dNodes: ["d-local", "d-cloud", "s-plex"], rev: false,
           label: "Step 2 / 3 · Stream seamlessly from /media",
           text: "Plex reads from /media without needing to know whether bytes came from local disk or encrypted cloud, streaming directly to your TVs and phones." },
@@ -1631,7 +1631,7 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
       dl: ["empty", "", ""], lib: ["served via /media", "", ""], cache: ["active chunks cached", "enc", "has-enc"],
       rem: ["encrypted source", "enc", "has-enc"], bin: ["empty", "", ""],
       arrow: "&#8592;", crypto: "Decrypted on read", glow: "cloud",
-      text: "<strong>Step 5 · Stream on demand:</strong> When Plex plays the file later, mergerfs routes reads from <code>/media</code> to rclone, which decrypts chunks into the 50 GB local <code>cloud-cache</code> volume."
+      text: "<strong>Step 5 · Stream on demand:</strong> When Plex plays the file later, mergerfs routes reads from <code>/media</code> to rclone, which decrypts chunks into the 160 GB local <code>cloud-cache</code> volume."
     },
     {
       dl: ["empty", "", ""], lib: ["removed from Plex", "", ""], cache: ["evicts naturally", "", ""],

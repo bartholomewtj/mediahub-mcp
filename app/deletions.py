@@ -6,6 +6,7 @@ The interface is four calls:
         What a delete would remove, checked against live state and read once. scope=None: a cleanup
         candidate id (t:/w:) for the `delete` tool, re-checked against cleanup_candidates(). A Scope:
         an item_id (t:) from library() for delete_any, any title the owner names.
+        Refused while Sonarr/Radarr has no recycle bin: the files would be gone for good.
     execute(plan, confirmation, reason=None) -> Receipt
         Do it. confirmation is "approved" (the owner ticked the confirm form), "bounded" (no form;
         app/confirm.py has already applied the bounded-mode limits) or Code(...) for delete_any,
@@ -92,9 +93,23 @@ class Plan:
 
 async def plan(target_or_item: str, scope: Scope | None = None) -> Plan:
     """What deleting this would do, validated against live state. Refusals are ToolErrors."""
-    if scope is None:
-        return await _plan_candidate(target_or_item)
-    return await _plan_any(target_or_item, scope)
+    made = await (_plan_candidate(target_or_item) if scope is None else _plan_any(target_or_item, scope))
+    await _needs_recycle_bin(made.app)
+    return made
+
+
+async def _needs_recycle_bin(app: str) -> None:
+    """Refuse a delete that could never be undone: without a recycle bin folder (the default in
+    Sonarr and Radarr) the app deletes files for good."""
+    name = app.capitalize()
+    try:
+        folder = await stack.recycle_bin(app)
+    except Exception:
+        raise ToolError(f"could not check whether {name} has a recycle bin; not deleting") from None
+    if not folder:
+        raise ToolError(f"{name} has no recycle bin, so this delete could not be undone. Nothing was deleted. "
+                        f"Set one first: run `setup wire` (INSTALL.md 5.5), or in {name} under Settings > Media "
+                        "Management > Recycling Bin, for example /media/.recyclebin.")
 
 
 async def _still_candidate(target_id: str) -> None:
@@ -530,8 +545,9 @@ def _undo_howto() -> str:
             "request the title again with the same seasons; Sonarr/Radarr pick up the files already on disk.")
 
 
-def _undo_steps(r: dict[str, Any], undoable: bool, until: str) -> list[str]:
-    """Plain steps to bring one delete back, built from what the log recorded."""
+def _undo_steps(r: dict[str, Any], undoable: bool, until: str, no_bin: bool = False) -> list[str]:
+    """Plain steps to bring one delete back, built from what the log recorded. `no_bin`: the app has
+    no recycle bin, so MediaHub has nowhere to bring the files back from."""
     title = r.get("title_name") or r.get("title") or "the title"
     scope = Scope.from_row(r)
     if r.get("restored_at"):
@@ -541,7 +557,8 @@ def _undo_steps(r: dict[str, Any], undoable: bool, until: str) -> list[str]:
                 "and puts the title back in Sonarr/Radarr (monitored seasons as before). Nothing to do by hand.",
                 "Seeding torrents removed by the delete are not brought back; the files themselves are."]
     if not undoable:
-        return [f"The 7-day window closed on {until}: the files are gone from the recycle bin.",
+        return [(f"{(r.get('app') or 'sonarr').capitalize()} has no recycle bin, so this can't be undone."
+                 if no_bin else f"The 7-day window closed on {until}: the files are gone from the recycle bin."),
                 f"To get {title} again, request it (find, then request"
                 + (f" with seasons {list(scope.seasons)}" if scope.seasons else "")
                 + (f" and episodes {list(scope.episodes)}" if scope.episodes else "") + "); it downloads from scratch."]
@@ -572,15 +589,34 @@ def _undo_steps(r: dict[str, Any], undoable: bool, until: str) -> list[str]:
     return steps
 
 
+def _in_window(r: dict[str, Any]) -> bool:
+    """Not undone yet, and less than RECYCLE_DAYS old."""
+    return _now() < datetime.fromisoformat(r["at"]) + timedelta(days=RECYCLE_DAYS) and not r.get("restored_at")
+
+
+async def _apps_without_bin(apps: set[str]) -> set[str]:
+    """Which of these apps have no recycle bin now. One that can't be read is left out: the date decides."""
+    out: set[str] = set()
+    for app in sorted(apps):
+        try:
+            if not await stack.recycle_bin(app):
+                out.add(app)
+        except Exception as exc:
+            log.warning("could not read the recycle bin setting of %s: %s", app, exc.__class__.__name__)
+    return out
+
+
 async def history() -> dict[str, Any]:
     """Every delete in the log (30 days), newest first, each with whether it can still be undone
     and the steps to undo it."""
     out: list[Entry] = []
-    for r in sorted(deletion_log.rows(), key=lambda r: r["at"], reverse=True):
-        if r.get("kind") != "delete":
-            continue
+    rows = [r for r in deletion_log.rows() if r.get("kind") == "delete"]
+    # plan() refuses without a recycle bin; versions before 0.3.3 deleted anyway and logged it as undoable.
+    binless = await _apps_without_bin({r.get("app") or "sonarr" for r in rows if _in_window(r)})
+    for r in sorted(rows, key=lambda r: r["at"], reverse=True):
         at = datetime.fromisoformat(r["at"])
-        undoable = _now() < at + timedelta(days=RECYCLE_DAYS) and not r.get("restored_at")
+        no_bin = _in_window(r) and (r.get("app") or "sonarr") in binless
+        undoable = _in_window(r) and not no_bin
         until = (at + timedelta(days=RECYCLE_DAYS)).strftime("%Y-%m-%d")
         out.append({"undo_id": r.get("id") if r.get("files") else None, "restored": bool(r.get("restored_at")),
                     "title": r.get("title_name") or r.get("title"), "summary": r.get("summary"),
@@ -588,7 +624,7 @@ async def history() -> dict[str, Any]:
                     "reason": r.get("reason"), "size_gb": r.get("size_gb"), "seasons": r.get("seasons"),
                     "episodes": r.get("episodes"),
                     "deleted": at.strftime("%Y-%m-%d %H:%M"), "undo_until": until, "undoable": undoable,
-                    "undo_steps": _undo_steps(r, undoable, until)})
+                    "undo_steps": _undo_steps(r, undoable, until, no_bin)})
     return {"count": len(out), "deletes": out[:50], "undo": _undo_howto()}
 
 
@@ -650,7 +686,10 @@ async def undo(undo_id: str) -> Restored:
                         "deleted() has the manual steps")
     app = row.get("app") or "sonarr"
     bin_path = await stack.recycle_bin(app)
-    if not bin_path or not Path(bin_path).is_dir():
+    if not bin_path:
+        raise ToolError(f"{app.capitalize()} has no recycle bin, so that delete can't be undone; nothing was changed. "
+                        "Request the title again to download it.")
+    if not Path(bin_path).is_dir():
         raise ToolError("the recycle bin is not reachable from MediaHub; nothing was changed")
     res = await asyncio.to_thread(_restore_files, Path(bin_path), row["files"])
     if not res["restored"] and not res["already_there"]:

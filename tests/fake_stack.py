@@ -63,7 +63,7 @@ class FakeStack:
     def __init__(self, *, free_gb: float | None = 500.0) -> None:
         self.free_gb = free_gb
         self.roots = {"sonarr": "/media/TV", "radarr": "/media/Movies"}
-        self.bin_path: str | None = None            # what recycle_bin() reports
+        self.bin_path: str | None = "/media/.recyclebin"   # what recycle_bin() reports (None: no recycle bin)
         self.log: list[tuple] = []                  # every write, in order
         self.reads: Counter[str] = Counter()        # targeted reads: get_series, get_movie, episodes, episode_files
         self.recycled: list[dict] = []              # files removed by deletes (Sonarr/Radarr recycle bin)

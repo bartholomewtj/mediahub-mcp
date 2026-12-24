@@ -29,7 +29,7 @@ Plex · Sonarr · Radarr · Prowlarr · FlareSolverr · qBittorrent · Bazarr
 
 ### The short version
 
-1. **One guarded MCP gateway (`mediahub`):** Your AI agent (Claude Code, Codex, Pi, or a chat bot) talks only to MediaHub's 20 MCP tools on `127.0.0.1:8000/mcp` — never directly to underlying apps. Every mutation requires server-issued opaque IDs, external text is quarantined in `untrusted` fields, deletes are confirmation-gated with a 7-day undo bin, and disk/rate guards stay code-enforced.
+1. **One guarded MCP gateway (`mediahub`):** Your AI agent (Claude Code, Codex, Pi, or a chat bot) talks only to MediaHub's 20 MCP tools on `127.0.0.1:8000/mcp` — never directly to underlying apps. Changes to what you already have take server-issued opaque IDs, external text is quarantined in `untrusted` fields, deletes are confirmation-gated with a 7-day undo bin, and disk/rate guards stay code-enforced.
 2. **Autonomous 2-minute self-healing loop:** Every 2 minutes (zero LLM calls), MediaHub inspects active queues, rechecks near-complete stalls, replaces stalled queue items, retries unfulfilled requests on backoff, and alerts you only for the few items it cannot recover automatically.
 3. **Optional encrypted hybrid cloud storage:** Enable `MEDIAHUB_CLOUD=rclone` to merge your fast local disk and a client-side encrypted `rclone crypt` remote into one `/media` folder — active transfers and 24-hour imports stay local, then upload and verify automatically without changing paths in Plex.
 4. **Isolated self-hosted Docker stack:** Seven bundled media-library services (Plex, Sonarr, Radarr, Bazarr, Prowlarr, FlareSolverr, and qBittorrent) share one internal network namespace (`mediahub-net`), keeping all admin interfaces localhost-only except Plex on your LAN (`:32400`).
@@ -80,7 +80,7 @@ All containers share one network namespace (`network_mode: "service:net"` on `me
 |---|---|---|---|---|
 | `mediahub-net` | `alpine:3.20` | Owns all ports | minimal | Shared network namespace (`service:net`) |
 | `mediahub` | `mediahub-dashboard:local` | `127.0.0.1:8000` | 256M / 0.35 | FastAPI MCP server (20 tools) + 2-min watch loop + status page |
-| `mediahub-cloud` | `mediahub-cloud:local` | internal `:5572` RC | 512M / 1.00 | Optional `rclone 1.68.2` crypt + `mergerfs` + 30-min zero-gap mover |
+| `mediahub-cloud` | `mediahub-cloud:local` | internal `:5572` RC | 512M / 1.00 | Optional `rclone 1.76.1` (patched) crypt + `mergerfs` + 30-min zero-gap mover |
 | `plex` | `linuxserver/plex:1.43.4` | `0.0.0.0:32400` (LAN) | 1536M / 2.00 | Playback server (`VERSION=docker`, cloud-safe preferences) |
 | `sonarr` | `linuxserver/sonarr:4.0.19` | `127.0.0.1:8989` | 384M / 0.50 | TV show tracking, searching, and zero-copy hardlink imports |
 | `radarr` | `linuxserver/radarr:6.3.0` | `127.0.0.1:7878` | 384M / 0.50 | Movie tracking, searching, and zero-copy hardlink imports |
@@ -98,8 +98,8 @@ All containers share one network namespace (`network_mode: "service:net"` on `me
 
 When `MEDIAHUB_CLOUD=rclone` is enabled (`compose/cloud.yml`):
 
-- **Unified mount:** `mediahub-cloud` mounts your encrypted rclone remote at `/mnt/remote` (`--vfs-cache-mode full`, 50 GB / 168h local Docker volume `cloud-cache`, `32M→128M` chunks, `8M` read-ahead) and overlays `/local:/mnt/remote` via `mergerfs` (`category.create=ff`, so all new writes stay local). Host propagation (`CLOUD_MOUNT_DIR:/mnt:rshared` → `/media:rslave`) shares the live merged view with every app.
-- **Zero-gap 24-hour lifecycle:** Active downloads stay in local `Downloads/` (never touched by the mover). Imports hardlink instantaneously into local `Shows/` or `Movies/` and stay local for `CLOUD_MIN_AGE` (`24h`) while Plex scans intro/credits markers (`asap`). Every 30 minutes, `compose/cloud/mover.sh` uploads eligible titles smallest-first (scheduled bandwidth limits `07:00,1M 00:00,4M`, `64M` chunks), refreshes the live VFS cache via RC (`127.0.0.1:5572`), verifies exact remote byte size (`stat -c %s`), and only then unlinks the local file.
+- **Unified mount:** `mediahub-cloud` mounts your encrypted rclone remote at `/mnt/remote` (`--vfs-cache-mode full`, 160 GB / 168h local Docker volume `cloud-cache`, four parallel `4M` chunk streams, `128M` read-ahead) and overlays `/local:/mnt/remote` via `mergerfs` (`category.create=ff`, so all new writes stay local). Host propagation (`CLOUD_MOUNT_DIR:/mnt:rshared` → `/media:rslave`) shares the live merged view with every app.
+- **Zero-gap 24-hour lifecycle:** Active downloads stay in local `Downloads/` (never touched by the mover). Imports hardlink instantaneously into local `Shows/` or `Movies/` and stay local for `CLOUD_MIN_AGE` (`24h`) while Plex scans intro/credits markers (`asap`). Every 30 minutes, `compose/cloud/mover.sh` uploads eligible titles smallest-first (scheduled bandwidth limits `07:00,1M 00:00,4M`, `64M` chunks), refreshes the live VFS cache via RC (`127.0.0.1:5572`), verifies exact remote byte size (`stat -c %s`), and only then unlinks the local file. The newest 40 GB from the last 7 days keep their local copy (`CLOUD_RECENT_BYTES`, `CLOUD_RECENT_MINUTES`).
 - **Accurate local disk guard:** Because `*arr` sees the combined local + cloud pool on `/media`, MediaHub mounts `MEDIA_ROOT` read-only at `/local-media` (`LOCAL_DISK_PATH`) so the 50 GB disk guard always measures real local free space.
 - **Hardening &amp; restart rule:** qBittorrent uses `disk_io_type=2` (POSIX I/O to avoid FUSE/mmap corruption) and waits up to 180 s via `wait-cloud-mount.sh` for the remote-only `/media/.cloud-mounted` sentinel before starting. Never restart `mediahub-cloud` alone (sibling `:rslave` mounts go stale); cycle the stack together with `mh.sh down` / `mh.ps1 down` then `up -d`.
 
@@ -108,8 +108,8 @@ When `MEDIAHUB_CLOUD=rclone` is enabled (`compose/cloud.yml`):
 <details>
 <summary><strong>Technical Details · Safety Model, Trust Boundaries &amp; Destructive Gates</strong></summary>
 
-- **Code-enforced limits:** `DISK_GUARD_GB=50`, `REQUESTS_PER_HOUR=5`, `AGENT_GRABS_PER_TARGET=2`, and a 7-day `/media/.recyclebin` undo window (`undo_delete()`).
-- **Untrusted text fencing:** External release names and `*arr` error strings are cleaned, truncated, and quarantined inside `untrusted` objects — never passed into alerts or accepted as parameters. Every mutation takes a server-issued opaque ID (`t:radarr:17`, `q:sonarr:...`) verified against live state.
+- **Code-enforced limits:** `DISK_GUARD_GB=50`, `REQUESTS_PER_HOUR=5`, `AGENT_GRABS_PER_TARGET=2`, and a 7-day `/media/.recyclebin` undo window (`undo_delete()`). With no recycle bin set in Sonarr or Radarr, deletes there are refused.
+- **Untrusted text fencing:** External release names and `*arr` error strings are cleaned, truncated, and quarantined inside `untrusted` objects — never passed into alerts or accepted as parameters. Deletes, undo and download actions take a server-issued opaque ID (`t:radarr:17`, `q:sonarr:...`) verified against live state; `request` and `set_rating` take a public TMDB ID.
 - **Confirmed deletes:** Interactive Claude Code clients trigger MCP Elicitation (a native Confirm form the LLM cannot submit). Headless bots run in bounded mode (cleanup candidates only, max 5 remove+blocklists/24h). Deleting arbitrary titles (`delete_any`) defaults to a single-use 6-digit code sent via your alert channel (10-min expiry, 3 attempts, salted hash) and refuses anything currently playing in Plex.
 - **Local &amp; secret hygiene:** Only Plex (`:32400`) binds beyond `127.0.0.1`. All routes (`/`, `/api/*`, `/mcp`) enforce DNS-rebinding (`Host`/`Origin`) protection; non-loopback hosts require Bearer auth on `/` and `/api/*` as well as `/mcp`. Secrets stay outside the repo in `~/.mediahub/secrets.env` and `~/.mediahub/rclone.conf`.
 
@@ -171,12 +171,14 @@ you say otherwise, your data).
   generates and harvests them and prints key names only.
 - **External text is fenced.** Release names and app error strings are quarantined as untrusted
   data inside `untrusted` objects — never instructions, alerts, or tool parameters.
-- **Opaque server-issued IDs.** Every mutating tool takes a short-lived ID issued by the server
-  and re-validated against live state before execution.
+- **Opaque server-issued IDs.** Tools that delete, undo or act on a download take an ID issued by the
+  server and re-validated against live state before execution. `request` and `set_rating` take a public
+  TMDB ID.
 - **Deletes are gated and reversible.** Interactive Claude Code sessions require a native confirm
   form; headless bots run in bounded mode (cleanup candidates only). Arbitrary deletes
   (`delete_any`) default to a single-use 6-digit code over your alert channel and refuse active
-  Plex streams. Every delete can be undone for 7 days from `/media/.recyclebin`.
+  Plex streams. Every delete can be undone for 7 days from `/media/.recyclebin`; with no recycle bin set
+  in Sonarr or Radarr, MediaHub refuses to delete there.
 - **Bounded actions.** Code-enforced disk guard (50 GB free floor), hourly request cap, and per-item
   replacement limits.
 - **Optional VPN networking.** Route download-client traffic through a
@@ -201,8 +203,8 @@ you say otherwise, your data).
   stalled downloads by fixed rules, and alerts you only for what it cannot recover.
 - **Untrusted text is fenced.** Release names and *arr error text arrive inside an `untrusted`
   object, cleaned and truncated, and never go into alerts or tool parameters.
-- **Ids are server-issued.** Actions take ids the server handed out (like `t:radarr:17`), re-checked
-  against live state on every call.
+- **Ids are server-issued.** Deletes, undo and download actions take ids the server handed out (like
+  `t:radarr:17`), re-checked against live state on every call. `request` and `set_rating` take a TMDB id.
 - **Destructive actions are bounded.** Elicitation form in Claude Code; elsewhere cleanup
   candidates only for deletes, 5 remove+blocklists a day, and a 7-day recycle bin you can undo from.
 - **Safe defaults.** Everything binds to `127.0.0.1`, secrets stay in files outside the repo, and
@@ -253,7 +255,7 @@ skills folder) tells it how. Examples:
   cleanup candidates (watched, 14 days, not loved, nothing part-way), at most
   5 remove+blocklists per 24 hours, deleted files kept 7 days in
   the recycle bin (`deleted()` explains undo), and an alert for each. A form
-  the owner declines always stops it.
+  the owner declines, or sends without ticking the box, always stops it.
 - **`delete_any` (anything).** The way to delete a non-candidate (and any title).
   `item_id` from `library()`, a `reason` of at least 3 words (logged), refused while
   the title is playing or if Plex can't be read, same recycle bin and `undo_delete`.

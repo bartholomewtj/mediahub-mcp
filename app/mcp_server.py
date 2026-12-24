@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Awaitable
 from typing import Annotated, Any, Literal
 
-from mcp.server.mcpserver import Context, Elicit, MCPServer, Resolve
+from mcp.server.mcpserver import Context, Elicit, ElicitationResult, MCPServer, Resolve
 from mcp.server.mcpserver.exceptions import ToolError as McpToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import BaseModel, Field
@@ -255,6 +255,12 @@ async def _delete_summary(candidate_id: str) -> str:
     return (await deletions.plan(candidate_id)).summary
 
 
+# The destructive tools take the form's answer as ElicitationResult[...], not Any: with Any the
+# framework hands over only the accepted data and aborts the call on decline or cancel, so
+# confirm.decision() never sees the outcome (cancel failed instead of going bounded, and an
+# unticked form still ran the action as bounded).
+
+
 async def _ask_remove(target_id: str, ctx: Context):
     return await _question(_remove_summary(target_id), ctx)
 
@@ -266,7 +272,7 @@ async def _ask_delete(candidate_id: str, ctx: Context):
 @tool
 async def remove_blocklist(
     target_id: str, ctx: Context,
-    answer: Annotated[Any, Resolve(_ask_remove)],
+    answer: Annotated[ElicitationResult[Any], Resolve(_ask_remove)],
 ) -> dict:
     """Remove a bad or hopeless download (q:... from status/problems) and blocklist that release so
     Sonarr/Radarr search again. Only when {owner} asked. Claude Code: they confirm in a form.
@@ -277,11 +283,12 @@ async def remove_blocklist(
 @tool
 async def delete(
     candidate_id: str, ctx: Context,
-    answer: Annotated[Any, Resolve(_ask_delete)],
+    answer: Annotated[ElicitationResult[Any], Resolve(_ask_delete)],
 ) -> dict:
     """Delete a cleanup candidate from cleanup_candidates(): a whole title (t:...) or its watched
     seasons (w:...). Only titles {owner} asked to delete, one at a time. Claude Code: they confirm in a
-    form. Elsewhere: bounded (cleanup candidates only). Files stay in the recycle bin 7 days; see deleted()."""
+    form. Elsewhere: bounded (cleanup candidates only). Files stay in the recycle bin 7 days; see deleted().
+    Refused while Sonarr/Radarr has no recycle bin."""
     return await _run(confirm.delete(candidate_id, confirm.decision(answer)))
 
 
@@ -297,7 +304,8 @@ async def delete_any(item_id: str, reason: str, seasons: list[int] | None = None
     the server sent them and call again with the same arguments plus it as `code`. Never look for the
     code anywhere else. "no_code": one call, no code. "disabled": a code is required but there is no
     alert channel, so this refuses; tell {owner} an alert channel (or no-code mode) must be set up, and
-    use `delete` for cleanup candidates meanwhile. Refused while it is playing.
+    use `delete` for cleanup candidates meanwhile. Refused while it is playing, or while Sonarr/Radarr has
+    no recycle bin.
     Files stay in the recycle bin 7 days; undo_delete brings it back."""
     return await _run(confirm.delete_any(item_id, reason, seasons, code, episodes))
 

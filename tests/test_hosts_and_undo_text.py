@@ -12,7 +12,8 @@ from pathlib import Path
 import pytest
 from starlette.requests import Request
 
-from app import config, deletions, mcp_server
+from app import config, deletions, mcp_server, stack
+from fake_stack import FakeStack
 
 BS = chr(92)
 
@@ -73,7 +74,8 @@ def test_config_parses_the_comma_list(monkeypatch):
 def log_dir(monkeypatch):
     with tempfile.TemporaryDirectory() as d:
         monkeypatch.setattr(config, "REQUESTS_PATH", Path(d) / "requests.json")
-        yield Path(d)
+        with stack.using(FakeStack()):      # history() asks each app for its recycle bin
+            yield Path(d)
 
 
 def _row(**kw):
