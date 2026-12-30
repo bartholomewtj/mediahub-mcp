@@ -61,7 +61,9 @@ for a download the current release), searches Sonarr/Radarr (or Prowlarr with a 
 filters (junk, size, archives, language) and a score weighted by the indexer's track record, in
 `app/health.py`. A replacement for a download must have at least 3 seeders and twice the download's,
 unless the download is **dead** (qBittorrent or Sonarr/Radarr report an error, or it has no seeders):
-then one seeder is enough. Each release that did not pass comes back with every reason why.
+then one seeder is enough, though the watch loop gives up a stalled one only for a release with five. Seeder counts come from the torrent's trackers where they answer
+(`app/swarm.py`), else from the search site. A season pack is only replaced by a release with every episode
+it is for. Each release that did not pass comes back with every reason why.
 
 **Release judge.** An optional classifier (TypeSafe's Jev, `app/jev.py`) that reads a release's name and
 says whether it is the wanted title, episode or season, and in an acceptable language. Only an answer it is
@@ -74,9 +76,14 @@ should exist (a search), removes from Sonarr what nothing wants (the second audi
 least six days after the first; no file is touched), and has Plex scan and empty its trash.
 
 **Watch loop.** The background loop (`app/watch.py`, every two minutes, never calls an LLM) that
-keeps downloads moving: it checks each download against qBittorrent, rechecks or swaps stalled and
-dead ones for a healthier release, rescues requests that never grabbed anything, and raises a
-problem plus one alert for what it cannot fix.
+keeps downloads moving: it checks each download against qBittorrent, rechecks nearly finished stalls,
+keeps a stalled download and its progress for a day before it swaps it for a healthier release (at most
+twice a week per title), rescues requests that never grabbed anything, and raises a
+problem plus one alert for what it cannot fix. While the **connection is lost** (the downloads stopped
+together, or qBittorrent is disconnected) it holds everything instead.
+
+**Leaving soon.** The optional Plex collection (`app/leaving.py`, `LEAVING_SOON`) that shows the household
+the whole-title cleanup candidates. Taking a title out of it keeps that title from being a candidate.
 
 **Download verdict.** The state MediaHub gives one download (one torrent; a season pack is one
 download of many queue records): waiting, grace, progressing, stalled, almost_done_stalled, paused,

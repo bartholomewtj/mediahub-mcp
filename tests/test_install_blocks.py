@@ -130,7 +130,8 @@ def _posix_shells() -> list[list[str]]:
     found: list[list[str]] = []
     for cand in (r"C:\Program Files\Git\usr\bin\sh.exe", r"C:\Program Files\Git\bin\bash.exe",
                  shutil.which("sh"), shutil.which("bash")):
-        if cand and Path(cand).exists() and "system32" not in cand.lower() and [cand] not in found:
+        if cand and Path(cand).exists() and "system32" not in cand.lower() \
+                and all(os.path.normcase(cand) != os.path.normcase(have) for [have] in found):   # sh.EXE is sh.exe
             found.append([cand])
     if shutil.which("busybox"):
         found.append([shutil.which("busybox"), "sh"])

@@ -103,6 +103,8 @@ class Download:
     torrent: dict[str, Any] | None
     verdict: str = "waiting"
     verdict_source: str = "watch"  # "watch", or "qbittorrent" with the loop off
+    why: str | None = None         # why it is stuck, in our own words (health.why_stuck); None when it is not
+    trackers_said: tuple[str, ...] = ()   # its trackers' own messages: written by strangers
 
     @property
     def first(self) -> dict[str, Any]:
@@ -244,8 +246,9 @@ def judge(joined: Joined, watch: Mapping[str, Any]) -> View:
     downloads = []
     for d in joined.downloads:
         if enabled:
-            verdict = (verdicts.get(d.key) or {}).get("verdict") or "waiting"
-            downloads.append(replace(d, verdict=verdict, verdict_source="watch"))
+            v = verdicts.get(d.key) or {}
+            downloads.append(replace(d, verdict=v.get("verdict") or "waiting", verdict_source="watch",
+                                     why=v.get("why"), trackers_said=tuple(v.get("trackers_said") or ())))
         else:
             downloads.append(replace(d, verdict=instant_verdict(d), verdict_source="qbittorrent"))
     tracked = {d.download_id: d for d in downloads if d.has_hash}

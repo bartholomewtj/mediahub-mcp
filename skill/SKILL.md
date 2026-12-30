@@ -72,16 +72,21 @@ run docker. If the MCP server is not connected, say so and stop.
 
 - `status()` for the overview; `problems()` for what needs attention.
 - Non-destructive fixes: `fix(action, target_id)`.
-- **Stuck download / escalation** (the watch loop gave up after 2 swaps or 3
-  searches — an alert may have reached the user):
+- **Stuck download / escalation** (the watch loop gave up: 3 days without data, or 3
+  searches — an alert may have reached the user). Leave a download alone while its `why_stuck` says it is
+  kept, or when it is only slow: a swap loses its progress, and it doesn't hold up the others. Replace one
+  then only if the user asks for that title.
   1. `releases(target_id)` — filtered, scored candidates. Read the score
      breakdown: seeders × indexer track record.
      `rejected_by` and `rejected` say why the others did not pass.
+     `why_stuck` on the download says what is wrong; tell the user that first. Prefer
+     `seeders_confirmed` releases: other counts are only the search site's claim.
+     A "Connection" problem is the internet or VPN, not the torrents: replace nothing.
   2. Nothing good? `search(target_id, query)` with other wording: original or
      alternate title, year, "Show Name S02", scene-style dots.
   3. Choose one and `grab(release_key)`; tell the user why (seeders, size,
      resolution, indexer record). Max 2 agent grabs per item.
-  4. Trade-off (only 720p alive, or a big pack)? Ask the user first.
+  4. Trade-off (only 720p alive, a big pack, or only single episodes of a stuck season)? Ask the user first.
   5. Nothing works: tell the user; `remove_blocklist(target_id)` only if they want
      it gone.
 - `status(deep=true)` runs every health check when something seems off.

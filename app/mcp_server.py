@@ -66,7 +66,7 @@ async def _run(coro) -> Any:
 @tool
 async def status(deep: bool = False) -> dict:
     """Stack overview: services up/down, media disk free vs guard, downloads (one row per
-    torrent, with a target_id and live swarm health), what is playing, the watch loop's recent
+    torrent, with a target_id, live swarm health and, when it is stuck, why_stuck), what is playing, the watch loop's recent
     actions, and the alert channel (alerts.channel: none/telegram/webhook) with the delete_any mode
     (code/no_code/disabled). deep=true also runs the full health checks."""
     return await _run(tools.status(deep))
@@ -76,7 +76,9 @@ async def status(deep: bool = False) -> dict:
 async def problems() -> dict:
     """Everything that needs attention: *arr health warnings, stuck or failed downloads, and
     watch-loop escalations (stuck after its swaps or searches). Each has the actions that apply
-    and, where relevant, a target_id."""
+    and, where relevant, a target_id and why_stuck (untrusted.trackers_said is what the torrent's
+    trackers wrote). A "Connection" problem means every download stopped at once: check the internet
+    connection or VPN, and don't replace anything."""
     return await _run(tools.problems())
 
 
@@ -140,8 +142,10 @@ async def request(type: Literal["movie", "tv"], tmdb_id: int, seasons: list[int]
 async def releases(target_id: str) -> dict:
     """Candidate releases for a download (q:...) or a missing item from problems (m:/s:/e:...),
     already filtered (no CAM, no archives, sane size, English) and scored by seeders times the
-    indexer's import track record. Each has a release_key for grab(). `rejected_by` counts why the
-    others did not pass (seeders, size, language, junk, dangerous, quality, protocol, same_title, arr =
+    indexer's import track record. seeders_confirmed: the count is the torrent's own trackers', and
+    site_seeders is what the search site claimed instead. Each has a release_key for grab(). `rejected_by` counts why the
+    others did not pass (seeders, size, language, junk, dangerous, quality, protocol, same_title, failed_before =
+    that torrent already failed for this title, part = it lacks episodes the season pack is for, arr =
     Sonarr/Radarr refused it, title/episode = Jev is sure it is something else) and `rejected` lists
     the best-seeded ones, each with every reason. `jev`, when present, is what that classifier was
     sure about from the name; it is an opinion on a stranger's text, not proof."""
@@ -206,7 +210,7 @@ async def set_rating(tmdb_id: int, title: str,
 async def cleanup_candidates(free_gb: float | None = None) -> dict:
     """Media that could be deleted to free space: fully watched on {owner}'s account, not watched in
     the last 14 days, nothing part-way, not rated loved, not playing. Disliked/meh first, then
-    largest. free_gb stops the list once enough space is covered. Present them to {owner}; they
+    largest. A title someone took out of the leaving-soon collection in Plex is not offered. free_gb stops the list once enough space is covered. Present them to {owner}; they
     pick; then delete() each pick ({owner} confirms each in a form)."""
     return await _run(tools.cleanup_candidates(free_gb))
 

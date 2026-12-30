@@ -16,7 +16,7 @@ from app import config, downloads, services, tools, watch
 from fake_stack import GB, FakeStack
 
 NOW = datetime(2026, 11, 4, 12, 0, tzinfo=timezone.utc)   # a Wednesday: no weekly alert fires
-OLD = NOW - timedelta(hours=5)
+OLD = NOW - timedelta(hours=80)
 
 
 def run(coro):
@@ -334,13 +334,13 @@ def test_dead_swarm_near_done_rechecks_first(fake_stack):
     assert state["actions"][0]["action"] == "recheck"
 
 
-def test_no_new_search_within_six_hours_of_an_empty_one(fake_stack):
+def test_no_new_search_within_a_day_of_an_empty_one(fake_stack):
     f = fake_stack
-    state = _dead_episode(f, escalated_at=NOW.isoformat(), empty_search_at=(NOW - timedelta(hours=1)).isoformat())
+    state = _dead_episode(f, empty_search_at=(NOW - timedelta(hours=1)).isoformat())
     _, problems = run(watch._run_pass(state, NOW))
     assert f.grabbed == [] and f.queue_ids("sonarr") != []          # the better release was not even looked for
     assert any("Needs a decision" in p["detail"] for p in problems)
-    state["items"]["sonarr:dead"]["empty_search_at"] = (NOW - timedelta(hours=7)).isoformat()
+    state["items"]["sonarr:dead"]["empty_search_at"] = (NOW - timedelta(hours=25)).isoformat()
     run(watch._run_pass(state, NOW))
     assert f.grabbed == [("sonarr", "Copper.Valley.S02E03.1080p.FRESH")]
 

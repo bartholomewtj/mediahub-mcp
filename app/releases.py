@@ -14,6 +14,10 @@ a download the current release (title, resolution, seeders, and whether it is de
 dead when qBittorrent or Sonarr/Radarr report an error, or when it has no seeders. A dead one takes any
 release with a seeder; a missing item has no current release and needs the usual minimum.
 
+The search sites' seeder numbers are checked with the torrents' own trackers (app/swarm.py), and a torrent
+that already failed for the title is recognised by its hash, whatever name it is listed under. A season
+pack is only replaced by a release that holds all the episodes it is for.
+
 With a TypeSafe key, the releases that pass are shown to Jev (app/jev.py), which can refuse one whose name
 is another title, episode or season, or has the wrong language, and can clear one that only looks foreign.
 
@@ -25,10 +29,13 @@ imports it.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, replace
 from typing import Any
 
-from . import health, ids, jev, stack
+from . import config, health, ids, jev, stack, swarm
+
+log = logging.getLogger("mediahub.releases")
 
 # Prowlarr categories searched by `search`: movies, TV.
 _CATEGORIES = {"radarr": [2000], "sonarr": [5000]}
@@ -56,7 +63,10 @@ class Context:
     owner: dict[str, Any] | None = None    # the Radarr movie or Sonarr series
     episode_count: int = 1
     prefer_full_season: bool = False
+    needed_episodes: tuple[int, ...] = ()  # for a season pack: the episodes it is for
     current_title: str | None = None
+    current_hash: str | None = None
+    title_id: int | None = None            # the movie or series id, for its download history
     current_resolution: int | None = None
     current_seeders: int = 0
     current_dead: bool = False
@@ -168,7 +178,10 @@ async def context(t: ids.Target, download: Download | None = None) -> Context:
         season = ep.get("seasonNumber") if t.app == "sonarr" else None
         return Context(
             app=t.app, search=search, runtime=(owner or {}).get("runtime"), owner=owner,
-            episode_count=n if pack else 1, prefer_full_season=pack,
+            episode_count=n if pack else 1, prefer_full_season=pack, current_hash=t.key,
+            title_id=r0.get("movieId" if t.app == "radarr" else "seriesId"),
+            needed_episodes=tuple(int(e["episodeNumber"]) for r in download.records
+                                  if (e := r.get("episode") or {}).get("episodeNumber")) if pack else (),
             current_title=r0.get("title"),
             current_resolution=((r0.get("quality") or {}).get("quality") or {}).get("resolution"),
             current_seeders=int((download.torrent or {}).get("num_seeds") or 0),
@@ -208,6 +221,35 @@ async def _track_records(app: str) -> dict[str, tuple[int, int]]:
         return {}
 
 
+async def _failed(ctx: Context) -> dict[str, str]:
+    """The torrents that failed for this title lately; {} when history can't be read."""
+    title_id = ctx.title_id or (ctx.owner or {}).get("id")
+    if not title_id:
+        return {}
+    try:
+        return await stack.failed_downloads(ctx.app, int(title_id))
+    except Exception as exc:
+        log.warning("failed-download history unreadable: %s", exc)
+        return {}
+
+
+async def _swarms(results: list[dict[str, Any]], ranked: list[dict[str, Any]],
+                  rejected: list[dict[str, Any]]) -> dict[str, health.Swarm]:
+    """The trackers' counts for the releases whose fate they can change: those that passed, best first,
+    then those with too few seeders and no other fault."""
+    if not config.TRACKER_CHECK:
+        return {}
+    thin = [i for i in rejected if {kind for kind, _ in i["why"]} == {"seeders"}]
+    hashes = [h for i in [*ranked, *thin] if (h := health.info_hash(i["release"]))]
+    if not hashes:
+        return {}
+    try:
+        torrents = await stack.qbit_torrents()
+    except Exception:
+        torrents = []
+    return await swarm.check(hashes, swarm.trackers_from(results, torrents))
+
+
 async def find_releases(target: ids.Target | str, *, query: str | None = None,
                         download: Download | None = None,
                         history_counts: dict[str, tuple[int, int]] | None = None,
@@ -234,8 +276,13 @@ async def find_releases(target: ids.Target | str, *, query: str | None = None,
         current_dead=ctx.current_dead, current_title=ctx.current_title,
         runtime_minutes=ctx.runtime, episode_count=ctx.episode_count,
         prefer_full_season=ctx.prefer_full_season and query is None,
+        needed_episodes=ctx.needed_episodes if query is None else (),   # Prowlarr does not parse names
+        current_hash=ctx.current_hash, failed=await _failed(ctx),
         allow_foreign=health.foreign_ok(ctx.owner))
     ranked, rejected = health.judge_releases(results, **rules)
+    rules["swarms"] = await _swarms(results, ranked, rejected)
+    if rules["swarms"]:
+        ranked, rejected = health.judge_releases(results, **rules)
     opinions, rows = await _ask_jev(ctx, ranked, rejected)
     if opinions:
         ranked, rejected = health.judge_releases(results, opinions=opinions, **rules)

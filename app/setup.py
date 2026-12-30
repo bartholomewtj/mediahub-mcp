@@ -339,8 +339,29 @@ def qbit_save_path(c: httpx.Client, check: bool) -> list[str]:
     return [f"qbittorrent save path is {current!r}, want {DOWNLOADS}"]
 
 
+# A download that crawls or stalls must not keep the ones behind it waiting. qBittorrent leaves downloads slower
+# than the threshold out of its limit on active downloads, but by default only below 2 KiB/s, and its limit on
+# active torrents counts them all the same.
+QBIT_SLOW_KIB = 50
+QBIT_ACTIVE_TORRENTS = 15
+
+
+def qbit_queue_wants(prefs: dict) -> dict:
+    """The queue settings to change so slow downloads don't hold a place. Higher values are kept."""
+    if not prefs.get("queueing_enabled"):
+        return {}
+    want: dict = {}
+    if not prefs.get("dont_count_slow_torrents"):
+        want["dont_count_slow_torrents"] = True
+    if int(prefs.get("slow_torrent_dl_rate_threshold") or 0) < QBIT_SLOW_KIB:
+        want["slow_torrent_dl_rate_threshold"] = QBIT_SLOW_KIB
+    if 0 <= int(prefs.get("max_active_torrents") or 0) < QBIT_ACTIVE_TORRENTS:   # -1 is no limit
+        want["max_active_torrents"] = QBIT_ACTIVE_TORRENTS
+    return want
+
+
 def qbit_policy(c: httpx.Client, check: bool) -> list[str]:
-    """Content layout, speed caps and seeding limits from stack.env (QBIT_*), plus POSIX disk I/O
+    """Content layout, a queue that slow downloads don't block, speed caps and seeding limits from stack.env (QBIT_*), plus POSIX disk I/O
     (`disk_io_type=2`) when the cloud overlay is enabled. Seeding limits that are already enabled
     keep their values; only a disabled one is switched on with the config value."""
     _qbit_login(c)
@@ -355,6 +376,9 @@ def qbit_policy(c: httpx.Client, check: bool) -> list[str]:
         if prefs.get(key) != kib * 1024:
             drift.append(f"qbittorrent {label} limit is {(prefs.get(key) or 0) // 1024} KiB/s, want {kib}")
             want[key] = kib * 1024
+    for key, value in qbit_queue_wants(prefs).items():
+        drift.append(f"qbittorrent {key} is {prefs.get(key)!r}, want {value} (slow downloads hold up the queue)")
+        want[key] = value
     if not prefs.get("max_ratio_enabled"):
         drift.append(f"qbittorrent seeding ratio limit is off, want {config.QBIT_MAX_RATIO}")
         want.update(max_ratio_enabled=True, max_ratio=config.QBIT_MAX_RATIO)

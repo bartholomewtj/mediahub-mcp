@@ -144,24 +144,24 @@ def test_a_seeding_torrent_in_no_queue_is_recovered_too(fake_stack, tmp_path):
     assert _qbit_calls(fake_stack) == [("qbit_resume", "seed")]
 
 
-@pytest.mark.parametrize("off, verdict", [(timedelta(hours=8), "progressing"), (timedelta(minutes=2), "stalled")])
-def test_time_the_stack_was_off_is_not_a_stall(fake_stack, off, verdict):
+@pytest.mark.parametrize("off, swapped", [(timedelta(hours=8), False), (timedelta(minutes=2), True)])
+def test_time_the_stack_was_off_does_not_count(fake_stack, off, swapped):
+    """No data for 30 hours: enough for a swap, unless the stack was off for 8 of them."""
     f, seen = fake_stack, NOW - off
     f.seed_movie(7, "Night Train", tmdb_id=700, size=None)
     f.seed_download("dl1", movie_id=7, imported=False, queued=True, torrent={
         "state": "stalledDL", "num_seeds": 0, "availability": 0.2, "progress": 0.3, "downloaded": 5,
         "added_on": int((NOW - timedelta(days=2)).timestamp())})
     f.seed_release("radarr", "Night.Train.2020.1080p.ALT", movie_id=7, seeders=50)
-    old = (NOW - timedelta(hours=9)).isoformat()
+    old = (NOW - timedelta(hours=30)).isoformat()
     state = {"items": {"radarr:dl1": {"first_seen": old, "last_seen": seen.isoformat(), "last_bytes": 5,
-                                      "last_progress_at": old, "dead_since": (NOW - timedelta(hours=9)).timestamp()}},
+                                      "last_progress_at": old, "dead_since": (NOW - timedelta(hours=30)).timestamp()}},
              "actions": []}
     run(watch._run_pass(state, NOW))
-    assert state["items"]["radarr:dl1"]["verdict"] == verdict
-    assert bool(f.grabbed) is (verdict == "stalled")
-    if verdict == "progressing":                              # still nobody there 41 minutes later: a real stall
-        for minutes in range(2, 44, 2):
-            run(watch._run_pass(state, NOW + timedelta(minutes=minutes)))
+    assert state["items"]["radarr:dl1"]["verdict"] == "stalled" and bool(f.grabbed) is swapped
+    if not swapped:                                           # the clock went on from 22 hours, not from zero
+        state["items"]["radarr:dl1"]["last_seen"] = (NOW + timedelta(hours=2)).isoformat()
+        run(watch._run_pass(state, NOW + timedelta(hours=2)))
         assert f.grabbed == [("radarr", "Night.Train.2020.1080p.ALT")]
 
 

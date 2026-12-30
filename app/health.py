@@ -11,12 +11,16 @@ Contents:
 - ``track_record`` / ``score`` / ``judge_releases`` / ``rank_releases``: which releases pass, why the
   others do not, and a ranking that discounts indexers whose grabs tend to fail;
 - ``slow_window``: how long a download has been crawling;
-- ``swarm_dead``: "nobody is seeding this" detector for a qBittorrent torrent.
+- ``swarm_dead``: "nobody is seeding this" detector for a qBittorrent torrent;
+- ``why_stuck``: what its trackers and peers say about a stalled download, in our own words;
+- ``stopped_together``: whether the downloads stopped because the connection did.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -29,6 +33,12 @@ MIN_SEEDERS_DEAD = 1         # replacing a dead download: anything alive beats i
 # A download whose average stays under this for this long is flagged (never swapped for it).
 SLOW_BYTES_PER_S = 100_000   # 0.1 MB/s
 SLOW_FOR = timedelta(hours=12)
+
+# How long a stalled download is left alone before the watch loop looks for another copy. People who share a
+# torrent come and go, and a swap throws away what was already downloaded.
+SWAP_AFTER = timedelta(hours=24)
+SWAP_AFTER_NOTHING = timedelta(hours=6)     # it never received anything, so there is nothing to lose
+AUTO_SWAP_SEEDERS = 5                       # a copy with fewer is no safer than the one that stalled
 
 QUALITY_LADDER = [2160, 1080, 720, 480]
 
@@ -358,9 +368,48 @@ def track_record(
     return (imported + prior * prior_weight) / (imported + failed + prior_weight)
 
 
-def score(release: dict[str, Any], track: float) -> float:
-    seeders = int(release.get("seeders") or 0)
-    leechers = int(release.get("leechers") or 0)
+HASH_RE = re.compile(r"[0-9a-f]{40}")
+
+# When trackers answered but none of them knows a release, its site's seeder number stands alone, and such
+# numbers are often invented. It still counts, for a quarter: a private or brand-new torrent looks the same.
+UNCONFIRMED = 0.25
+
+
+@dataclass(frozen=True)
+class Swarm:
+    """What a torrent's trackers say (app/swarm.py)."""
+
+    seeders: int
+    leechers: int
+
+
+def info_hash(release: dict[str, Any]) -> str | None:
+    """A release's torrent hash, lower case, or None when the search did not give a usable one."""
+    h = str(release.get("infoHash") or "").strip().lower()
+    return h if HASH_RE.fullmatch(h) else None
+
+
+_SITE_TAG_RE = re.compile(r"\[[^\]\s]*\.[a-z]{2,}\]", re.I)
+_EXTENSION_RE = re.compile(r"\.(mkv|mp4|avi|zip|rar|torrent)\s*$", re.I)
+
+
+def plain_name(title: Any) -> str:
+    """A release name without what sites change in it: case, dots, a [site.name] tag, a file extension."""
+    text = _EXTENSION_RE.sub("", _SITE_TAG_RE.sub(" ", str(title or "")).strip())
+    return " ".join(re.sub(r"[\W_]+", " ", text).split()).casefold()
+
+
+def covers_episodes(release: dict[str, Any], needed: Collection[int]) -> bool:
+    """True when a Sonarr release holds every one of these episode numbers."""
+    if release.get("fullSeason"):
+        return True
+    return set(needed) <= set(release.get("mappedEpisodeNumbers") or release.get("episodeNumbers") or [])
+
+
+def score(release: dict[str, Any], track: float, swarm: Swarm | None = None) -> float:
+    """swarm: the trackers' own numbers, used instead of the site's."""
+    seeders = swarm.seeders if swarm else int(release.get("seeders") or 0)
+    leechers = swarm.leechers if swarm else int(release.get("leechers") or 0)
     return float(health_score(seeders, leechers)) * (float(track) ** TRACK_EXPONENT)
 
 
@@ -391,13 +440,27 @@ def judge_releases(
     allow_foreign: bool = False,
     limit: int | None = None,
     opinions: dict[int, dict[str, bool]] | None = None,
+    current_hash: str | None = None,
+    failed: Mapping[str, str] | None = None,
+    needed_episodes: Collection[int] = (),
+    swarms: Mapping[str, Swarm] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """(ranked, rejected). ranked: every grab-worthy release, best first, wrapped with its score.
     rejected: {"release", "why"} for each of the others, in search order; why is [(kind, text), ...],
     every rule it broke, in our own words (Sonarr/Radarr's own text stays in release["rejections"]).
     opinions: what Jev is sure about, by id(release): {"title": bool, "episode": bool, "language": bool}.
-    A no rejects; a yes only matters for language (see reject_reason)."""
-    current_title_l = (current_title or "").lower()
+    A no rejects; a yes only matters for language (see reject_reason).
+    current_hash, failed: the torrent being replaced, and those that failed for this title lately (hash ->
+    release name). A torrent is recognised by its hash, whatever a site calls it, and another torrent of the
+    same name is fine. Names are compared only where a hash is missing.
+    needed_episodes: what the current season pack is for; a release with only some of them is refused.
+    swarms: the trackers' seeder counts by hash. They replace the site's number, and once any tracker has
+    answered, a release none of them knows counts for less (UNCONFIRMED)."""
+    failed = failed or {}
+    failed_names = {plain_name(name) for name in failed.values()} - {""}
+    current_name = plain_name(current_title)
+    current_hash = (current_hash or "").lower()
+    current_hash = current_hash if HASH_RE.fullmatch(current_hash) else ""
     needed = seeders_needed(current_seeders, current_dead)
     ranked: list[dict[str, Any]] = []
     rejected: list[dict[str, Any]] = []
@@ -408,8 +471,13 @@ def judge_releases(
             why.append(("title", "another title (Jev)"))
         if sure.get("episode") is False:
             why.append(("episode", "another episode or season (Jev)"))
-        if current_title_l and (rel.get("title") or "").lower() == current_title_l:
+        h, name = info_hash(rel), plain_name(rel.get("title"))
+        if h == current_hash if h and current_hash else (current_name and name == current_name):
             why.append(("same_title", "it is the current download"))
+        elif h in failed if h else name in failed_names:
+            why.append(("failed_before", "this torrent already failed for this title"))
+        if needed_episodes and not covers_episodes(rel, needed_episodes):
+            why.append(("part", "it holds only some of the episodes this download is for"))
         hard = reject_reason(
             rel,
             runtime_minutes=runtime_minutes,
@@ -419,9 +487,12 @@ def judge_releases(
         )
         if hard:
             why.append((reject_kind(hard), hard))
-        seeders = int(rel.get("seeders") or 0)
+        site_seeders = int(rel.get("seeders") or 0)
+        swarm = (swarms or {}).get(h or "")
+        seeders = swarm.seeders if swarm else site_seeders
         if seeders < needed:
-            why.append(("seeders", f"{max(0, seeders)}, needs {needed}"))
+            claim = f" (its site says {site_seeders}, its trackers {seeders})" if swarm and site_seeders >= needed else ""
+            why.append(("seeders", f"{max(0, seeders)}, needs {needed}{claim}"))
         res = resolution_of(rel.get("quality"))
         if not quality_allowed(current_resolution, res):
             why.append(("quality", "unknown resolution" if res is None
@@ -439,7 +510,9 @@ def judge_releases(
             size_gb = None
         ranked.append({
             "release": rel,
-            "score": score(rel, track),
+            "score": score(rel, track, swarm) * (UNCONFIRMED if swarms and not swarm else 1.0),
+            "seeders": seeders,
+            "confirmed": swarm is not None,
             "track": track,
             "resolution": res,
             "size_gb": size_gb,
@@ -482,6 +555,11 @@ def slow_window(since: float | None, since_bytes: int, *, now_ts: float, downloa
     if average >= SLOW_BYTES_PER_S:
         return now_ts, downloaded, None
     return since, since_bytes, average if elapsed >= SLOW_FOR.total_seconds() else None
+
+
+def swap_patience(downloaded: int) -> timedelta:
+    """How long a stalled download may go without data before another copy is looked for."""
+    return SWAP_AFTER if downloaded > 0 else SWAP_AFTER_NOTHING
 
 
 # --------------------------------------------------------------------------
@@ -541,3 +619,68 @@ def swarm_dead(
         since = dead_since_ts if dead_since_ts is not None else now_ts
         return (now_ts - since >= window_s), since
     return False, None
+
+
+# --------------------------------------------------------------------------
+# why a download is stuck
+# --------------------------------------------------------------------------
+
+_TRACKER_WORKS = 2
+_TRACKER_FAILS = {4, 5, 6}   # not working; qBittorrent 5 splits off "tracker error" and "unreachable"
+_URL_RE = re.compile(r"\b\w+://\S+")
+
+
+def why_stuck(torrent: dict[str, Any] | None, trackers: list[dict[str, Any]]) -> tuple[str, list[str]]:
+    """(why, said) for a stalled download: the likely cause in our own words, safe in an alert, and up to
+    three different messages from its trackers, which are written by strangers. An address in a message is
+    dropped: a private tracker's holds the user's key."""
+    if torrent is None:
+        return "qBittorrent no longer has it.", []
+    real = [t for t in trackers if "://" in str(t.get("url") or "")]     # not the DHT, PeX and LSD rows
+    said = list(dict.fromkeys(m for t in real if (m := _URL_RE.sub("", str(t.get("msg") or "")).strip())))[:3]
+    return _why(torrent, real), said
+
+
+def _why(torrent: dict[str, Any], trackers: list[dict[str, Any]]) -> str:
+    state = torrent.get("state")
+    if state == "missingFiles":
+        return "Its files are missing from the disk."
+    if state == "error":
+        return "qBittorrent stopped it with an error."
+    if float(torrent.get("progress") or 0) >= 1:
+        return "It finished downloading; Sonarr/Radarr reports the problem."
+    seeds = int(torrent.get("num_seeds") or 0)
+    if seeds > 0:
+        return f"Connected to {seeds} seeder(s), but they are not sending anything."
+    if trackers and all(t.get("status") in _TRACKER_FAILS for t in trackers):
+        return f"None of its {len(trackers)} tracker(s) answers, and no seeder is connected."
+    listed = int(torrent.get("num_complete") or 0)
+    if listed > 0:
+        return f"Its trackers list {listed} seeder(s), but none can be reached."
+    if state == "metaDL":
+        return "It never got its list of files: nobody who has it can be reached."
+    if any(t.get("status") == _TRACKER_WORKS for t in trackers):
+        return "Its trackers answer, but list nobody with a complete copy."
+    return "No seeder is connected."
+
+
+# --------------------------------------------------------------------------
+# a lost connection
+# --------------------------------------------------------------------------
+
+TOGETHER_S = 900             # downloads that stopped within this long of each other stopped together
+LOST_AFTER_S = 300           # nothing moved for this long
+LOST_MAX_S = 6 * 3600        # after this long, they are treated as ordinary stalls again
+
+
+def stopped_together(waiting: Collection[float], last_moved: float | None, peers: int, now_ts: float) -> bool:
+    """True when it was probably the connection that stopped, not each torrent by itself.
+
+    waiting: when each unfinished download that is trying to download last received data. last_moved: the
+    same for any download at all, finished ones too. peers: everyone qBittorrent is connected to, on every
+    torrent. One connected peer anywhere proves the connection works. Two torrents that died on different
+    days did not stop together, and after LOST_MAX_S this stops holding them, so dead downloads can never
+    keep each other from being replaced."""
+    if peers > 0 or last_moved is None or not LOST_AFTER_S <= now_ts - last_moved < LOST_MAX_S:
+        return False
+    return sum(1 for moved in waiting if last_moved - moved <= TOGETHER_S) >= 2

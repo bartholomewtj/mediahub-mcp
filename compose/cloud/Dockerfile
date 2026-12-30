@@ -2,7 +2,11 @@
 # logged, when one --vfs-read-chunk-streams chunk fails (https://github.com/rclone/rclone/pull/9916).
 # When a release has the fix the patch stops applying: delete it and this stage, and use
 # `FROM rclone/rclone:<version> AS rclone-bin` again.
-FROM golang:1.26.12-bookworm AS rclone-bin
+#
+# The compiler runs on the build machine's own CPU and cross-compiles for the target (rclone is pure Go
+# here). Under QEMU the arm64 build took 27 minutes.
+FROM --platform=$BUILDPLATFORM golang:1.26.12-bookworm AS rclone-bin
+ARG TARGETOS TARGETARCH
 
 ADD https://github.com/rclone/rclone.git#90b51bb9bccc1df9ab0edb9524b30345315ab00b /src
 COPY rclone-parallel-reader.patch /tmp/
@@ -12,7 +16,7 @@ ENV CGO_ENABLED=0 GOFLAGS="-p=4 -buildvcs=false"
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     git apply /tmp/rclone-parallel-reader.patch \
     && go test ./fs/chunkedreader \
-    && go build -trimpath -ldflags "-s -X github.com/rclone/rclone/fs.Version=v1.76.1-mediahub" \
+    && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -X github.com/rclone/rclone/fs.Version=v1.76.1-mediahub" \
         -o /usr/local/bin/rclone .
 
 FROM debian:bookworm-slim

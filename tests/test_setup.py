@@ -566,6 +566,23 @@ def test_qbit_policy_on_fresh_defaults_sets_every_field(stack_config, capsys):
     assert len(stack.prefs_posts) == 1
 
 
+@pytest.mark.parametrize("prefs, want", [
+    ({"dont_count_slow_torrents": True, "slow_torrent_dl_rate_threshold": 2, "max_active_torrents": 5},
+     {"slow_torrent_dl_rate_threshold": 50, "max_active_torrents": 15}),
+    ({"dont_count_slow_torrents": False, "slow_torrent_dl_rate_threshold": 80, "max_active_torrents": -1},
+     {"dont_count_slow_torrents": True}),                                       # higher values are the owner's
+    ({"dont_count_slow_torrents": True, "slow_torrent_dl_rate_threshold": 50, "max_active_torrents": 40}, {}),
+])
+def test_qbit_policy_slow_downloads_do_not_hold_up_the_queue(stack_config, prefs, want):
+    stack = FakeStack(fresh=False)
+    stack.s["qbit"].update(queueing_enabled=True, max_active_downloads=3, **prefs)
+    with httpx.Client(transport=httpx.MockTransport(stack.handler)) as c:
+        assert len(setup.qbit_policy(c, False)) == len(want)
+        assert setup.qbit_policy(c, True) == []
+    assert stack.prefs_posts == ([want] if want else [])
+    assert stack.s["qbit"]["max_active_downloads"] == 3
+
+
 def test_qbit_policy_unlimited_and_custom_values(stack_config, monkeypatch):
     monkeypatch.setattr(config, "QBIT_DL_LIMIT_KIB", 0)
     monkeypatch.setattr(config, "QBIT_UP_LIMIT_KIB", 500)

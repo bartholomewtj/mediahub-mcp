@@ -118,7 +118,7 @@ When `MEDIAHUB_CLOUD=rclone` is enabled (`compose/cloud.yml`):
 <details>
 <summary><strong>Technical Details · Self-Healing Watch Loop, Health Checks &amp; Backups</strong></summary>
 
-- **Watch loop (`app/watch.py`, every 2 min, zero LLM):** Rechecks near-complete stalls, replaces stalled queue items (`MAX_SWAPS=2`) ranked by availability and indexer import track record (plus optional TypeSafe Jev title/episode classifier), auto-recovers reboot `missingFiles` items already present on disk, retries unfulfilled requests on `1h → 6h → 24h` backoff, flags 12-hour slow transfers (`<0.1 MB/s`), and never counts host downtime as a stall.
+- **Watch loop (`app/watch.py`, every 2 min, zero LLM):** Rechecks near-complete stalls, keeps stalled items for a day before replacing them (at most 2 swaps per title a week), ranked by availability and indexer import track record (plus optional TypeSafe Jev title/episode classifier), auto-recovers reboot `missingFiles` items already present on disk, retries unfulfilled requests on `1h → 6h → 24h` backoff, flags 12-hour slow transfers (`<0.1 MB/s`), and never counts host downtime as a stall.
 - **Daily diagnostics (`health()`, `health-host.{sh,ps1}`, `mh doctor`):** Runs 30+ read-only checks covering container health, FlareSolverr HTTP 200, backup age (`<=8` days), secret file permissions (`0600` on Linux), Prowlarr indexers, stale requests, watch-loop heartbeat, Plex import lag &amp; counts, qBittorrent POSIX I/O &amp; transfer limits, `.cloud-mounted` sentinel, alert delivery status, and disk margin — with 1-line fix hints via `mh doctor`.
 - **Verified 3-2-1 backups &amp; recovery (`backup.{sh,ps1}`, `restore.{sh,ps1}`, `recovery-kit.{sh,ps1}`):** Cleanly stops the stack so SQLite databases flush cleanly, tars all app config named volumes (skipping throwaway `cloud-cache`), verifies every `.tgz` with `tar -tzf` before pruning, optionally mirrors encrypted snapshots off-site to `${CLOUD_REMOTE}:_backups/`, and bundles keys/settings into an offline passphrase-encrypted Emergency Recovery Kit.
 
@@ -332,21 +332,40 @@ Left blank, `NOTIFIER` is chosen from what is set: webhook, else telegram, else 
 Every 2 minutes, without an LLM:
 
 - Groups the Sonarr/Radarr queues by underlying transfer item (a season pack is tracked as one item).
-- A transfer that makes no progress for 40 minutes (30 min grace), or has
-  zero peer availability for 10 minutes, is replaced with a healthier
-  candidate — using a season search for multi-episode packs. At most 2 swaps.
+- A transfer that makes no progress for 40 minutes (30 min grace), or has zero peer availability for 10
+  minutes, is shown as stalled and **kept, with its progress**: people who share come and go. After 24 hours
+  without data (6 if it never received anything) it is replaced with a healthier candidate — using a season
+  search for multi-episode packs, and only a candidate that has every episode the pack is for. One in error is
+  replaced at once. At most 2 swaps a week per title, however many torrents it goes through.
   Near-complete stalls get one resume + recheck first.
+- Slow and stalled downloads don't hold up the ones behind them: `setup wire` has qBittorrent leave anything
+  under 50 KiB/s out of its limit on active downloads, and allow 15 active torrents. Higher values are kept.
 - Requests made through the MCP that never queued anything are searched
   again with backoff (1h, 6h, 24h) per movie / season / episode.
 - Candidates are filtered (quality, no archives or executables, size sane for
   the runtime, English) and scored by peer availability × the indexer's import
   track record squared, from 90 days of Sonarr/Radarr history.
 - A replacement needs stronger availability than the current item (at least 3 peers
-  and twice the current download's; for a zero-availability or errored item, 1 is enough).
+  and twice the current download's; for a zero-availability or errored item, 1 is enough). The loop itself
+  gives up a stalled download only for one with at least 5.
+- Peer numbers from search sites are often old or invented, so they are checked with the torrents' own
+  trackers first (`TRACKER_CHECK`, `app/swarm.py`), and the trackers' number replaces the site's. The
+  question goes out from MediaHub's own address, not through a VPN container, so it is off by default with
+  `MEDIAHUB_VPN=gluetun` and in core mode.
+- A torrent is recognised by its hash: the one being replaced, or one that failed for the same title in the
+  last 14 days, is not picked again under another name.
+- When every active download stops within 15 minutes of the others and no peer is connected anywhere, or
+  qBittorrent says it is disconnected, the connection is the problem: nothing is swapped or searched, one
+  alert goes out after 30 minutes, and the stall clocks start again when it is back. After 6 hours without
+  a "disconnected" from qBittorrent they count as ordinary stalls.
+- Each stuck download says why (`why_stuck` in `status`, `library` and `problems`): no tracker answers, no
+  seeder can be reached, seeders that send nothing, and so on. What the trackers themselves said is in
+  `untrusted.trackers_said`.
 - A download that moves but stays under 0.1 MB/s on average for 12 hours becomes a problem and one
   alert. It is never swapped for being slow.
-- What it can't recover becomes a problem for the agent and one alert on the configured channel.
-- Time the PC or the stack was off never counts as a stall: the clock starts again when it is back.
+- What it can't recover becomes a problem for the agent and one alert a week per title on the configured
+  channel; a stall only after 3 days without data.
+- Time the PC or the stack was off, or the download was queued, never counts as a stall.
 - If qBittorrent or a queue can't be read, it judges nothing that pass. Nor does it when
   `CLOUD_SENTINEL` is set and the cloud mount is not up.
 - A queue item qBittorrent calls `missingFiles` although its files are on disk (it started before the
@@ -382,6 +401,18 @@ It also sends two weekly messages through the alert channel (local time, set in
 stack.env): `WEEKLY_CLEANUP=SUN 10:00` lists cleanup candidates for the owner to
 pick from, and `WEEKLY_PICKS=FRI 18:00` asks for 3 recommendations. With no channel
 nothing is sent.
+
+### Leaving soon: show the household what may go
+
+Set `LEAVING_SOON` in stack.env to a collection name (say `Leaving soon`) and MediaHub keeps a Plex
+collection of that name in each movie and TV library, holding the titles `cleanup_candidates` suggests. It is
+updated once a day. Blank, the default, turns it off and removes the collections.
+
+- It only shows them. Deleting still takes the owner, as before.
+- Taking a title out of the collection in Plex means "keep it": it stops being a candidate until someone
+  puts it back.
+- Whole titles only. Watched seasons of a show still in progress stay in the weekly message.
+- A collection of that name that MediaHub did not make is never touched; `cleanup_candidates` says so.
 
 ### Weekly Plex audit: no show in Plex without files
 
@@ -680,6 +711,8 @@ secrets file. qBittorrent only answers from inside the stack, so the loop and
 | `app/watch.py` | The loop; it publishes each download's verdict |
 | `app/downloads.py` | The downloads view: the *arr queues joined with qBittorrent, one row per download with its verdict, and qBittorrent's problems; read by `status`, `library`, `problems` and the status page |
 | `app/releases.py` | Release search for any target (`find_releases`): search context, Sonarr/Radarr or Prowlarr search, ranking; used by `releases`, `search` and the loop's swap and rescue |
+| `app/swarm.py` | Asks trackers how many seeders a release really has (UDP scrape) |
+| `app/leaving.py` | The leaving-soon collection in Plex |
 | `app/health.py` | Release filters, scoring, stalled/zero-availability check |
 | `app/stack.py` | The stack seam: `HttpStack`, the adapter over the *arr, Prowlarr, qBittorrent and Plex APIs (targeted reads and every write), behind a module-level swap point, so callers write `stack.get_series(...)` |
 | `app/services.py` | The cached status snapshot (read-only) |

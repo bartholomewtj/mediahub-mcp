@@ -7,17 +7,24 @@ Every two minutes it:
    with qBittorrent) and classifies each one. That download verdict is kept in
    the state file and published in snapshot()["verdicts"], where status(),
    library() and problems() read it.
-2. Rechecks a nearly-finished stall once; swaps a stalled or dead download for
-   a healthier release (season search for packs), at most MAX_SWAPS times.
+2. Rechecks a nearly-finished stall once. A stalled download is otherwise left alone, with its progress,
+   for health.SWAP_AFTER (less if it never received anything): sharers come and go. Only then, or when it is
+   in error, is it swapped for a healthier release (season search for packs), at most MAX_SWAPS times per
+   title in TITLE_WINDOW, however many torrents that title goes through.
    A torrent in missingFiles whose files are on disk (qBittorrent started before the media
    mount was up) is started again first, then rechecked, before it counts as dead.
 3. Rescues requests made through the MCP (data/requests.json) that never
    grabbed anything: one search per pass, attempts per movie/season/episode
    with backoff, then escalation. Only once that app's queue and qBittorrent were both loaded
    on the previous pass too, and never for a target whose grab is still in qBittorrent.
-4. Escalates what it cannot fix: a problem the agent can see, and one alert on the configured channel.
+4. Escalates what it cannot fix, a stall only after ALERT_AFTER: a problem the agent can see, and one alert
+   per title in TITLE_WINDOW on the configured channel.
    A download that crawls (under 0.1 MB/s on average for 12 hours) is flagged the same way, once, and
    otherwise left alone.
+5. Holds everything when it is the connection that is down: downloads that all stopped together are not
+   each swapped for another release. One problem, one alert, and their stall clocks start again afterwards.
+6. Says why each stuck download is stuck (health.why_stuck), and once a day brings the leaving-soon
+   collection in Plex up to date (app/leaving.py).
 
 Release choice (swap and rescue) goes through releases.find_releases, the same search and
 ranking the releases/search tools use: health.py's filters (junk, size, archives, language) and a
@@ -37,22 +44,30 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from . import config, downloads, health, ids, jsonstore, notify, releases, requests_store, stack
+from . import config, downloads, health, ids, jsonstore, leaving, notify, releases, requests_store, stack
 from .scope import Episodes, Scope, Seasons
 
 log = logging.getLogger("mediahub.watch")
 
 POLL_SECONDS = 120
 UNGRABBED = timedelta(minutes=60)        # let *arr's own search on add run first
-EMPTY_SEARCH_WAIT = timedelta(hours=6)   # after a swap search found nothing better
+EMPTY_SEARCH_WAIT = timedelta(hours=24)  # after a swap search found nothing better
 SEARCH_COOLDOWN = timedelta(seconds=60)
-MAX_SWAPS = 2
+MAX_SWAPS = 2                            # per title (a movie, a season pack, an episode) in TITLE_WINDOW
+TITLE_WINDOW = timedelta(days=7)
+ALERT_AFTER = timedelta(hours=72)        # a stall that can't be swapped is worth an alert after this long
 MAX_ACTIONS = 20
 BACKOFF = [timedelta(hours=1), timedelta(hours=6), timedelta(hours=24)]
 MAX_ATTEMPTS = len(BACKOFF)
+LOST_ALERT = timedelta(minutes=30)       # a connection lost for this long is worth an alert
+LEAVING_EVERY = timedelta(hours=24)
+LEAVING_RETRY = timedelta(hours=1)
 
 STATE_PATH = config.ROOT / "data" / "watch-state.json"
 MEDIA_ROOT = Path("/media")
+TRYING = frozenset({"downloading", "forcedDL", "stalledDL", "metaDL", "forcedMetaDL"})   # wants data now
+STUCK = frozenset({"stalled", "error", "almost_done_stalled"})
+LOST = "The internet or VPN connection seems to be down."
 MISSING_STEPS = ("resume", "recheck")    # for a missingFiles torrent: in this order, one per pass
 
 
@@ -236,6 +251,48 @@ def _problem(target_id: str | None, title: str, detail: str, severity: str = "wa
             "actions": [], "target_id": target_id}
 
 
+def _title_key(d: downloads.Download) -> str:
+    """What a download is for, the same for every torrent tried for it. Swaps and alerts are counted by it."""
+    r0 = d.first
+    if d.app == "radarr":
+        return f"radarr:{r0['movieId']}" if r0.get("movieId") else d.key
+    if len(d.records) > 1 and r0.get("seriesId"):
+        return f"sonarr:{r0['seriesId']}:s{(r0.get('episode') or {}).get('seasonNumber')}"
+    return f"sonarr:e{r0['episodeId']}" if r0.get("episodeId") else d.key
+
+
+def _title_log(state: dict[str, Any], key: str) -> dict[str, Any]:
+    return state.setdefault("titles", {}).setdefault(key, {"swaps": [], "alerted_at": None})
+
+
+def _prune_titles(state: dict[str, Any], now: datetime) -> None:
+    """Forget swaps and alerts older than TITLE_WINDOW, so a title gets its swaps back."""
+    def recent(value: Any) -> bool:
+        at = _parse_iso(value)
+        return bool(at and now - at < TITLE_WINDOW)
+
+    keep = {}
+    for key, row in (state.get("titles") or {}).items():
+        row = {"swaps": [s for s in row.get("swaps") or [] if recent(s)],
+               "alerted_at": row.get("alerted_at") if recent(row.get("alerted_at")) else None}
+        if row["swaps"] or row["alerted_at"]:
+            keep[key] = row
+    state["titles"] = keep
+
+
+def _pause_clock(item: dict[str, Any], away: timedelta, now: datetime) -> None:
+    """Leave `away` out of the time since the download last received data."""
+    last = _parse_iso(item.get("last_progress_at")) or now
+    item["last_progress_at"] = _iso(min(now, last + away))
+
+
+def _alert_once(log_row: dict[str, Any], alert: notify.Alert, now: datetime) -> None:
+    """One alert per title in TITLE_WINDOW, whichever torrent it is about."""
+    if not log_row.get("alerted_at"):
+        log_row["alerted_at"] = _iso(now)
+        _ALERTS.append(alert)
+
+
 def _prune_items(state: dict[str, Any], seen: set[str], now: datetime) -> None:
     keep = {}
     for key, row in (state.get("items") or {}).items():
@@ -256,9 +313,10 @@ _public_lock = asyncio.Lock()   # short; never held across network I/O
 
 
 def verdicts(state: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """Each judged download's latest verdict and when it was given, keyed "<app>:<download id>"
+    """Each judged download's latest verdict, when it was given and why it is stuck if it is, keyed "<app>:<download id>"
     (downloads.Download.key). The downloads view reads them from the snapshot."""
-    return {key: {"verdict": row["verdict"], "at": row.get("verdict_at")}
+    return {key: {"verdict": row["verdict"], "at": row.get("verdict_at"),
+                  **{k: row[k] for k in ("why", "trackers_said") if row.get(k)}}
             for key, row in (state.get("items") or {}).items() if row.get("verdict")}
 
 
@@ -351,6 +409,40 @@ async def _recover_missing_files(state: dict[str, Any], torrents: dict[str, dict
     return recovering
 
 
+async def _connection_lost(state: dict[str, Any], torrents: dict[str, dict[str, Any]], now: datetime,
+                           problems: list[dict[str, Any]]) -> bool:
+    """True while it is the connection that is down, not the torrents (health.stopped_together, or
+    qBittorrent says "disconnected" and nothing moves). When it comes back every stall clock starts again."""
+    ts = now.timestamp()
+    moved = {h: int(t.get("last_activity") or 0) for h, t in torrents.items()}
+    trying = [h for h, t in torrents.items() if t.get("state") in TRYING]
+    peers = sum(int(t.get("num_seeds") or 0) + int(t.get("num_leechs") or 0) for t in torrents.values())
+    last = max(moved.values(), default=0) or None
+    # A torrent that never received anything says nothing about the connection.
+    waiting = [moved[h] for h in trying if moved[h] and int(torrents[h].get("downloaded") or 0) > 0]
+    lost = health.stopped_together(waiting, last, peers, ts)
+    if not lost and trying and not peers and ts - (last or 0) >= health.LOST_AFTER_S:
+        try:
+            lost = await stack.qbit_connection() == "disconnected"
+        except Exception as exc:
+            log.warning("qBittorrent connection status unreadable: %s", exc.__class__.__name__)
+    if not lost:
+        if state.pop("lost_since", None):
+            state.pop("lost_alerted", None)
+            for item in (state.get("items") or {}).values():
+                item.update(last_progress_at=_iso(now), dead_since=None)
+            _log_action(state, "Downloads", "connection-back", "Stall clocks started again")
+        return False
+    since = _parse_iso(state.setdefault("lost_since", _iso(now))) or now
+    problems.append(_problem(None, "Connection", "All downloads stopped together. " + LOST
+                             + " Nothing is swapped or searched until it is back.", "error"))
+    if now - since >= LOST_ALERT and not state.get("lost_alerted"):
+        state["lost_alerted"] = True
+        _ALERTS.append(notify.Alert("connection_lost", "All downloads",
+                                    "They stopped together. " + LOST + " Nothing is being replaced."))
+    return True
+
+
 async def _run_pass(state: dict[str, Any], now: datetime, *, rescue_apps: Collection[str] | None = None,
                     loaded: set[str] | None = None) -> tuple[dict[str, int], list[dict[str, Any]]]:
     """`rescue_apps` as in tick; `loaded` is filled with what tick returns."""
@@ -375,6 +467,7 @@ async def _run_pass(state: dict[str, Any], now: datetime, *, rescue_apps: Collec
         problems.append(_problem(None, "qBittorrent", f"Unreadable ({exc.__class__.__name__}); "
                                  "downloads not checked this pass."))
     recovering = await _recover_missing_files(state, torrents) if torrents else set()
+    lost = await _connection_lost(state, torrents, now, problems) if torrents else False
     tracks: dict[str, dict] = {}
     for app in ("sonarr", "radarr"):
         try:
@@ -382,6 +475,7 @@ async def _run_pass(state: dict[str, Any], now: datetime, *, rescue_apps: Collec
         except Exception:
             tracks[app] = {}
 
+    _prune_titles(state, now)
     slot = _Slot(state, now)
     seen: set[str] = set(state.get("items") or {}) if torrents is None else set()
     for d in (joined.downloads if torrents is not None else ()):  # only readable apps
@@ -391,7 +485,7 @@ async def _run_pass(state: dict[str, Any], now: datetime, *, rescue_apps: Collec
             d = replace(d, torrent={**d.torrent, "state": "checkingResumeData"})
             if d.key in state["items"]:
                 state["items"][d.key].update(last_progress_at=_iso(now), dead_since=None)
-        status = await _handle_download(state, d, tracks[d.app], now, problems, slot)
+        status = await _handle_download(state, d, tracks[d.app], now, problems, slot, lost)
         counts[status if status in counts else "other"] += 1
     _prune_items(state, seen, now)
 
@@ -401,8 +495,10 @@ async def _run_pass(state: dict[str, Any], now: datetime, *, rescue_apps: Collec
         if loaded is not None:
             loaded.update(queues)
         ready = {app: q for app, q in queues.items() if rescue_apps is None or app in rescue_apps}
-        await _rescue_requests(state, ready, torrents, tracks, now, problems, slot)
+        if not lost:
+            await _rescue_requests(state, ready, torrents, tracks, now, problems, slot)
     await _weekly(state, now)
+    await _leaving_soon(state, now)
     if _ALERTS:
         busy = sum(v for k, v in counts.items() if k not in ("done",))
         try:
@@ -472,9 +568,35 @@ async def _weekly(state: dict[str, Any], now: datetime) -> None:
                                     config.personalise("Time for {owner}'s 3 weekly picks.")))
 
 
+async def _leaving_soon(state: dict[str, Any], now: datetime) -> None:
+    """Once a day, or an hour after a try that failed."""
+    due = _parse_iso(state.get("leaving_next_at"))
+    if (due and now < due) or not leaving.active():
+        return
+    try:
+        counts = await leaving.sync()
+        state["leaving_next_at"] = _iso(now + LEAVING_EVERY)
+        if any(counts.values()):
+            _log_action(state, "Leaving soon", "plex-collection",
+                        f"{counts['added']} title(s) added, {counts['removed']} taken out")
+    except Exception as exc:
+        state["leaving_next_at"] = _iso(now + LEAVING_RETRY)
+        log.warning("leaving-soon collection not updated: %s", exc)
+
+
+async def _why(torrent: dict[str, Any] | None) -> tuple[str, list[str]]:
+    trackers: list[dict[str, Any]] = []
+    if torrent:
+        try:
+            trackers = await stack.qbit_trackers(torrent["hash"])
+        except Exception as exc:
+            log.warning("trackers unreadable: %s", exc.__class__.__name__)
+    return health.why_stuck(torrent, trackers)
+
+
 def _check_slow(item: dict[str, Any], status: str, downloaded: int, target: str | None, title: str, shown: str,
-                idle: timedelta, now: datetime, problems: list[dict[str, Any]]) -> None:
-    """Flag a download that moves but crawls: a problem while it lasts, one alert ever. No swap.
+                idle: timedelta, now: datetime, problems: list[dict[str, Any]], log_row: dict[str, Any]) -> None:
+    """Flag a download that moves but crawls: a problem while it lasts, one alert. No swap.
     Only a progressing one is timed: waiting, paused and stalled are something else."""
     if status != "progressing":
         item["slow_since"] = None
@@ -490,10 +612,10 @@ def _check_slow(item: dict[str, Any], status: str, downloaded: int, target: str 
     problems.append(_problem(target, title, detail + " Not swapped."))
     if not item.get("slow_alerted_at"):
         item["slow_alerted_at"] = _iso(now)
-        _ALERTS.append(notify.Alert("slow_download", shown, detail))
+        _alert_once(log_row, notify.Alert("slow_download", shown, detail), now)
 
 
-async def _handle_download(state, d: downloads.Download, track, now, problems, slot) -> str:
+async def _handle_download(state, d: downloads.Download, track, now, problems, slot, lost: bool = False) -> str:
     app, key, group, torrent = d.app, d.key, d.records, d.torrent
     r0 = d.first
     title = r0.get("title") or "(untitled)"   # release name: problems/MCP only (fenced there)
@@ -501,14 +623,17 @@ async def _handle_download(state, d: downloads.Download, track, now, problems, s
     dl = d.download_id if d.has_hash else ""
     target = d.target_id if dl else None
     item = state["items"].setdefault(key, {"first_seen": _iso(now), "last_bytes": 0,
-                                           "last_progress_at": _iso(now), "swap_count": 0,
+                                           "last_progress_at": _iso(now),
                                            "recheck_tried": False, "dead_since": None,
-                                           "escalated_at": None, "import_alerted": False})
+                                           "import_alerted": False})
+    log_row = _title_log(state, _title_key(d))
     unseen = now - (_parse_iso(item.get("last_seen")) or now)
     idle = unseen if unseen > 3 * timedelta(seconds=POLL_SECONDS) else timedelta(0)   # the loop was not running
     if idle:
-        # The PC or the stack was off: nothing could download, and peers need time to come back.
-        item.update(last_progress_at=_iso(now), dead_since=None)
+        # The PC or the stack was off: nothing could download, so that time does not count. (The clock is not
+        # started again: on a PC that is off every night, a dead download would never be replaced.)
+        _pause_clock(item, idle, now)
+        item["dead_since"] = None
     item["last_seen"] = _iso(now)
     if ((r0.get("trackedDownloadStatus") or "").lower() in ("warning", "error")
             and (r0.get("trackedDownloadState") or "") in ("importPending", "importBlocked", "importFailed", "failedPending")
@@ -550,9 +675,16 @@ async def _handle_download(state, d: downloads.Download, track, now, problems, s
         item["dead_since"] = since
         if dead:
             status = "almost_done_stalled" if percent >= health.ALMOST_DONE else "stalled"
+    if status in ("waiting", "paused") and qstate != "metaDL" and not idle:
+        _pause_clock(item, unseen, now)      # queued behind others: it was not trying
     # The download verdict that status(), library() and problems() show (published by _publish).
     item["verdict"], item["verdict_at"] = status, _iso(now)
-    _check_slow(item, status, downloaded, target, title, shown, idle, now, problems)
+    item["why"], item["trackers_said"] = None, []
+    if status in STUCK:
+        item["why"], item["trackers_said"] = (LOST, []) if lost else await _why(torrent)
+    _check_slow(item, status, downloaded, target, title, shown, idle, now, problems, log_row)
+    if lost and status in STUCK:
+        return "stalled"    # no release would do better, and a recheck would not help
 
     if status == "almost_done_stalled" and not item.get("recheck_tried") and torrent:
         # One try only, whether or not it works: a failing call must not repeat every pass.
@@ -568,21 +700,44 @@ async def _handle_download(state, d: downloads.Download, track, now, problems, s
             _log_action(state, title, "recheck-failed", exc.__class__.__name__)
         return "stalled"
 
-    if status not in ("stalled", "error", "almost_done_stalled"):
+    if status not in STUCK:
         return status
 
-    if int(item.get("swap_count") or 0) >= MAX_SWAPS:
-        await _escalate(item, target, title, shown, f"Still stuck after {MAX_SWAPS} swaps.", problems, now)
+    broken = status == "error"      # waiting does not mend an error
+    waited = now - (_parse_iso(item.get("last_progress_at")) or now)
+    patience = health.swap_patience(downloaded)
+    if not broken and waited < patience:
+        item["why"] += (f" Kept as it is, nothing to do: sharers come and go. MediaHub looks for another copy "
+                        f"after {patience.total_seconds() / 3600:.0f} hours without data.")
         return "stalled"
-    empty_at = _parse_iso(item.get("empty_search_at"))
-    if empty_at and now - empty_at < EMPTY_SEARCH_WAIT:
-        problems.append(_problem(target, title, "Stalled, and no healthier release passed the filters. "
-                                 "Needs a decision.", "error"))
-        return "stalled"
-    if not slot.take():
-        return "stalled"
-    await _swap(state, item, app, dl, target, group, torrent, title, shown, track, now, problems)
+    overdue = broken or waited >= ALERT_AFTER
+    if len(log_row["swaps"]) >= MAX_SWAPS:
+        detail = f"Still stuck after {MAX_SWAPS} swaps."
+    else:
+        empty_at = _parse_iso(item.get("empty_search_at"))
+        if not (empty_at and now - empty_at < EMPTY_SEARCH_WAIT):
+            if not slot.take():
+                return "stalled"
+            if await _swap(state, item, log_row, app, dl, target, group, torrent, title, track, broken, now, problems):
+                return "stalled"
+        detail = item.get("empty_detail") or NOTHING_BETTER
+    if overdue:
+        problems.append(_problem(target, title, f"{detail} {item['why']} Needs a decision.", "error"))
+        _alert_once(log_row, notify.Alert("stuck_download", shown, f"{detail} {item['why']}"), now)
+    else:
+        item["why"] += " Kept as it is, nothing to do: MediaHub goes on waiting for sharers."
     return "stalled"
+
+
+NOTHING_BETTER = "Stalled, and no healthier release passed the filters."
+
+
+def _nothing_better(found: releases.Found) -> str:
+    """Our words for an empty swap search. For a season pack, say when only parts of it are to be had: the
+    loop won't trade a season for an episode, but the owner may want to."""
+    parts = sum(1 for r in found.rejected if {kind for kind, _ in r["why"]} == {"part"})
+    return NOTHING_BETTER if not parts else (
+        f"Stalled, and no healthier release has the whole season. {parts} healthy release(s) have part of it.")
 
 
 async def _qbit(path: str, torrent_hash: str) -> None:
@@ -592,42 +747,40 @@ async def _qbit(path: str, torrent_hash: str) -> None:
         await stack.qbit_recheck(torrent_hash)
 
 
-async def _swap(state, item, app, dl, target, group, torrent, title, shown, track, now, problems) -> None:
-    """Search for a healthier release for a stalled or dead download (a season search for a pack),
-    then replace it: remove and blocklist the old one, grab the best."""
+async def _swap(state, item, log_row, app, dl, target, group, torrent, title, track, broken, now, problems) -> bool:
+    """Search for a healthier release for a stalled or broken download (a season search for a pack),
+    then replace it: remove and blocklist the old one, grab the best. False when there is none worth it:
+    a stalled download is only given up for one with AUTO_SWAP_SEEDERS, a broken one for any that passed."""
     try:
         found = await releases.find_releases(ids.Target("q", app, dl), download=releases.Download(group, torrent),
                                              history_counts=track)
     except Exception as exc:
         problems.append(_problem(target, title, f"Stalled; search failed: {exc}"))
-        return
-    ranked = found.ranked
+        return True
+    ranked = [r for r in found.ranked if broken or r["seeders"] >= health.AUTO_SWAP_SEEDERS]
     seeds = found.context.current_seeders
     if not ranked:
         item["empty_search_at"] = _iso(now)  # don't search this again for EMPTY_SEARCH_WAIT
-        await _escalate(item, target, title, shown,
-                        "Stalled, and no healthier release passed the filters.", problems, now)
-        return
+        item["empty_detail"] = _nothing_better(found)
+        return False
     winner = ranked[0]["release"]
     try:
         await stack.queue_remove_bulk(app, [r["id"] for r in group], blocklist=True, search_again=False)
         await stack.grab(app, winner["guid"], int(winner["indexerId"]))
     except Exception as exc:
         problems.append(_problem(target, title, f"Swap failed: {exc}", "error"))
-        return
-    item["swap_count"] = int(item.get("swap_count") or 0) + 1
+        return True
+    log_row["swaps"].append(_iso(now))
     _log_action(state, title, "swapped",
-                f"{seeds} seeds → {winner.get('title')} ({winner.get('seeders') or 0} seeders, "
+                f"{seeds} seeds → {winner.get('title')} ({_seeders(ranked[0])}, "
                 f"score {ranked[0]['score']:.0f}, indexer record {ranked[0]['track']:.2f})")
+    return True
 
 
-async def _escalate(item: dict[str, Any], target: str | None, title: str, shown: str, detail: str,
-                    problems: list[dict[str, Any]], now: datetime) -> None:
-    problems.append(_problem(target, title, detail + " Needs a decision.", "error"))
-    if item.get("escalated_at"):
-        return
-    item["escalated_at"] = _iso(now)
-    _ALERTS.append(notify.Alert("stuck_download", shown, detail))
+def _seeders(item: dict[str, Any]) -> str:
+    if not item["confirmed"]:
+        return f"{item['seeders']} seeders"
+    return f"{item['seeders']} seeders by its trackers, {int(item['release'].get('seeders') or 0)} by its site"
 
 
 async def _in_flight(target_id: str, req: dict[str, Any], episodes: list[dict[str, Any]],
@@ -741,7 +894,7 @@ async def _rescue_one(state: dict[str, Any], target_id: str, req: dict[str, Any]
         log.warning("rescue grab failed for %s: %s", req.get("title"), exc)
         return False
     _log_action(state, req.get("title") or "request", "grabbed",
-                f"never grabbed — {winner.get('title')} ({winner.get('seeders') or 0} seeders)")
+                f"never grabbed — {winner.get('title')} ({_seeders(ranked[0])})")
     return True
 
 

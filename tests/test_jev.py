@@ -220,14 +220,14 @@ def test_search_uses_it_too(fake_stack, api):
 def test_the_watch_loops_swap_uses_it(fake_stack, api, monkeypatch, tmp_path):
     f = fake_stack
     monkeypatch.setattr(config, "REQUESTS_PATH", tmp_path / "requests.json")
-    old = NOW - timedelta(hours=5)
+    old = NOW - timedelta(hours=30)
     f.seed_show(5, "Copper Valley", tmdb_id=500, seasons={2: 8})
     f.seed_download("dead", series_id=5, season=2, episodes=[3], imported=False, queued=True, title="Copper.Valley.S02E03.OLD",
                     resolution=1080, torrent={"state": "stalledDL", "num_seeds": 0, "added_on": int(old.timestamp())})
     f.seed_release("sonarr", "Copper.Valley.Origins.S02E03", episode_id=ep_id(5, 2, 3), seeders=90)
     f.seed_release("sonarr", "Copper.Valley.S02E03.Good", episode_id=ep_id(5, 2, 3), seeders=9)
     api.answers = {"Copper.Valley.Origins.S02E03": {"title": 0.03}}
-    state = {"items": {"sonarr:dead": {"first_seen": old.isoformat(), "last_bytes": 0, "swap_count": 0,
+    state = {"items": {"sonarr:dead": {"first_seen": old.isoformat(), "last_bytes": 0,
                                        "last_progress_at": old.isoformat(), "recheck_tried": False}}, "actions": []}
     run(watch._run_pass(state, NOW))
     assert f.grabbed == [("sonarr", "Copper.Valley.S02E03.Good")]

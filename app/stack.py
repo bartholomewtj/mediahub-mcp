@@ -263,6 +263,14 @@ class HttpStack:
         self._history_cache[app] = (time.monotonic(), out)
         return out
 
+    async def failed_downloads(self, app: str, title_id: int, days: int = 14) -> dict[str, str]:
+        """Torrent hash (lower case) -> release name of the downloads that failed for a movie or series in
+        the last `days`, and did not import since."""
+        path, key = ("history/series", "seriesId") if app == "sonarr" else ("history/movie", "movieId")
+        recs = await self.arr(app, "GET", path, params={key: title_id}, timeout=60) or []
+        since = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return failed_hashes(recs, since)
+
     async def delete_movie(self, movie_id: int) -> None:
         await self.arr("radarr", "DELETE", f"movie/{movie_id}",
                        params={"deleteFiles": "true", "addImportExclusion": "false"}, timeout=60)
@@ -426,6 +434,23 @@ class HttpStack:
             data = r.json()
         return data if isinstance(data, list) else []
 
+    async def qbit_trackers(self, torrent_hash: str) -> list[dict]:
+        """A torrent's trackers with qBittorrent's view of each (url, status, msg). Unknown hash: []."""
+        async with clients.qbit_session(timeout=config.TIMEOUT) as c:
+            r = await c.get(clients.qbit_url("torrents/trackers"), params={"hash": torrent_hash})
+            if r.status_code == 404:
+                return []
+            r.raise_for_status()
+            data = r.json()
+        return data if isinstance(data, list) else []
+
+    async def qbit_connection(self) -> str | None:
+        """qBittorrent's own connection status: "connected", "firewalled" or "disconnected"."""
+        async with clients.qbit_session(timeout=config.TIMEOUT) as c:
+            r = await c.get(clients.qbit_url("transfer/info"))
+            r.raise_for_status()
+            return (r.json() or {}).get("connection_status")
+
     async def qbit_delete(self, hashes: list[str], *, delete_files: bool) -> None:
         """Remove torrents. With delete_files, their files in /media/Downloads go too.
 
@@ -526,6 +551,45 @@ class HttpStack:
         """Remove the items of one section whose files are gone (Plex's "Empty Trash"). No file is touched."""
         await self.plex(f"/library/sections/{section_key}/emptyTrash", method="PUT")
 
+    async def _plex_items_uri(self, keys: list[str]) -> str:
+        machine = (await self.plex("/identity")).get("machineIdentifier")
+        return f"server://{machine}/com.plexapp.plugins.library/library/metadata/{','.join(keys)}"
+
+    async def plex_collection_create(self, section_key: str, item_type: int, title: str, summary: str,
+                                     keys: list[str]) -> str:
+        """Make a collection holding these items and return its rating key."""
+        mc = await self.plex("/library/collections", method="POST", type=item_type, title=title, smart=0,
+                             sectionId=section_key, uri=await self._plex_items_uri(keys))
+        key = str(mc["Metadata"][0]["ratingKey"])
+        await self.plex(f"/library/sections/{section_key}/all", method="PUT", type=18, id=key,
+                        **{"summary.value": summary, "summary.locked": 1})
+        return key
+
+    async def plex_collections(self, section_key: str) -> list[dict]:
+        return (await self.plex(f"/library/sections/{section_key}/collections")).get("Metadata") or []
+
+    async def plex_collection_items(self, collection_key: str) -> list[str] | None:
+        """The rating keys in a collection, or None when it does not exist (Plex drops an emptied one)."""
+        try:
+            mc = await self.plex(f"/library/collections/{collection_key}/children")
+        except StackError as exc:
+            if str(exc).endswith("HTTP 404"):
+                return None
+            raise
+        return [str(i["ratingKey"]) for i in mc.get("Metadata") or []]
+
+    async def plex_collection_add(self, collection_key: str, keys: list[str]) -> None:
+        await self.plex(f"/library/collections/{collection_key}/items", method="PUT",
+                        uri=await self._plex_items_uri(keys))
+
+    async def plex_collection_remove(self, collection_key: str, key: str) -> None:
+        """Take one item out of a collection. The item itself stays in the library."""
+        await self.plex(f"/library/collections/{collection_key}/items/{key}", method="DELETE")
+
+    async def plex_collection_delete(self, collection_key: str) -> None:
+        """Remove a collection, not the items in it."""
+        await self.plex(f"/library/collections/{collection_key}", method="DELETE")
+
     async def plex_sessions(self) -> list[dict]:
         return (await self.plex("/status/sessions")).get("Metadata") or []
 
@@ -564,6 +628,21 @@ def download_ids(recs: list[dict], *, scope: Scope = WHOLE,
         return out - imported
     if episode_ids is not None:
         return {h for h, eps in held.items() if eps <= episode_ids}
+    return out
+
+
+def failed_hashes(recs: list[dict], since: str) -> dict[str, str]:
+    """Hash -> release name of the downloads whose last word in *arr history, since that UTC time, is
+    downloadFailed. An import after the failure clears it."""
+    out: dict[str, str] = {}
+    for r in sorted(recs, key=lambda r: str(r.get("date") or "")):
+        h, event = (r.get("downloadId") or "").lower(), r.get("eventType")
+        if not h:
+            continue
+        if event == "downloadFailed" and str(r.get("date") or "") >= since:
+            out[h] = str(r.get("sourceTitle") or "")
+        elif event in ("downloadFolderImported", "movieFileImported"):
+            out.pop(h, None)
     return out
 
 

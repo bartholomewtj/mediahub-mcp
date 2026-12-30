@@ -1151,7 +1151,7 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
           <div class="kv-grid">
             <div class="kv">
               <div class="kv-k">2-minute watch loop</div>
-              <div class="kv-v">Runs deterministically without an LLM: rechecks near-complete stalls, replaces stalled queue items (up to 2 tries), recovers boot <code>missingFiles</code>, retries unfulfilled requests (1h → 6h → 24h), and never counts host downtime as a stall.</div>
+              <div class="kv-v">Runs deterministically without an LLM: rechecks near-complete stalls, keeps a stalled download and its progress for a day before replacing it (at most twice a week per title), recovers boot <code>missingFiles</code>, retries unfulfilled requests (1h → 6h → 24h), and never counts host downtime as a stall.</div>
             </div>
             <div class="kv">
               <div class="kv-k">Read-only diagnostics (<code>mh doctor</code>)</div>
@@ -1388,7 +1388,7 @@ table.spec td.m { font-family: var(--mono); font-size: 11px; color: var(--mut); 
           text: "Every 2 minutes (without using an LLM), MediaHub inspects qBittorrent and *arr queues for stalled, zero-availability, or errored transfers." },
         { sEdge: "se-mh-apps", sNodes: ["s-mediahub", "s-apps"], dEdge: "de-mh-arr", dNodes: ["s-mediahub", "d-arr", "d-prowlarr"], rev: false,
           label: "Step 2 / 3 · Filter & auto-replace",
-          text: "If a queue item stalls past 40 minutes or loses availability, MediaHub filters out low-quality candidates, scores healthy options by availability and indexer import track record, and replaces it automatically (up to 2 tries)." },
+          text: "A stalled item keeps its progress for a day, because sharers come and go. Then MediaHub filters out low-quality candidates, scores the rest by availability and indexer track record, and replaces it (at most twice a week per title)." },
         { sEdge: "se-agent-mh", sNodes: ["s-mediahub", "s-agent"], dEdge: "de-mh-alerts", dNodes: ["s-mediahub", "d-alerts", "s-agent"], rev: true,
           label: "Step 3 / 3 · Escalate only if still stalled",
           text: "If automated replacements and retries cannot resolve it, MediaHub logs a problem and sends one alert so you or your agent can run an alternate search." }

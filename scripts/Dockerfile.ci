@@ -6,4 +6,4 @@ RUN apt-get update \
 
 WORKDIR /work
 COPY requirements.txt /tmp/requirements.txt
-RUN pip install --no-cache-dir -r /tmp/requirements.txt pytest pytest-asyncio pyyaml ruff
+RUN pip install --no-cache-dir -r /tmp/requirements.txt pytest pytest-asyncio pytest-xdist pyyaml ruff

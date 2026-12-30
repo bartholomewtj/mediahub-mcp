@@ -42,6 +42,15 @@ def plex_audit_off_in_tmp(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def no_trackers_no_collection(monkeypatch, tmp_path):
+    """No test asks a real tracker, and the leaving-soon collection is off unless a test turns it on."""
+    from app import leaving
+    monkeypatch.setattr(config, "TRACKER_CHECK", False)
+    monkeypatch.setattr(config, "LEAVING_SOON", "")
+    monkeypatch.setattr(leaving, "STATE_PATH", tmp_path / "leaving-soon.json")
+
+
+@pytest.fixture(autouse=True)
 def no_cached_downloads(monkeypatch):
     """Every test starts without the downloads view's cached join (app/downloads.py)."""
     monkeypatch.setattr(downloads, "_cache", None)

@@ -156,6 +156,12 @@ AGENT_GRABS_PER_TARGET = int(os.getenv("AGENT_GRABS_PER_TARGET") or "2")
 # (DELETE_ANY_REQUIRE_CODE=false), which trusts the agent's reading of what the owner asked for.
 DELETE_ANY_REQUIRE_CODE = _flag("DELETE_ANY_REQUIRE_CODE", True)
 
+# Ask torrent trackers how many seeders a release really has before choosing it (app/swarm.py). The question
+# leaves from MediaHub's own address, not through a VPN container, and carries the release's hash. So it is
+# off by default with a VPN, and in core mode, where MediaHub can't know how your own apps are routed.
+TRACKER_CHECK = _flag("TRACKER_CHECK", (os.getenv("MEDIAHUB_VPN") or "none").strip().lower() == "none"
+                      and (os.getenv("MEDIAHUB_STACK") or "full").strip().lower() == "full")
+
 # Defaults for new titles (names, resolved to ids at call time).
 # New requests default to 720p to save space. Existing titles keep theirs.
 DEFAULT_PROFILE = os.getenv("DEFAULT_PROFILE") or "HD-720p"
@@ -173,6 +179,10 @@ PLEX_AUDIT_MAX_GHOST_PCT = float(os.getenv("PLEX_AUDIT_MAX_GHOST_PCT") or "25")
 
 # Cleanup: never propose anything watched more recently than this.
 CLEANUP_MIN_DAYS = int(os.getenv("CLEANUP_MIN_DAYS") or "14")
+
+# The name of a Plex collection that shows the household which titles are cleanup candidates
+# (app/leaving.py). Blank (the default) = off. Nothing is ever deleted because of it.
+LEAVING_SOON = (os.getenv("LEAVING_SOON") or "").strip()
 
 # Daily health check (health() tool, app/healthcheck.py). Thresholds, all on by default.
 # A request still idle (nothing queued, nothing imported) after this many hours.

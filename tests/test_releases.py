@@ -270,14 +270,14 @@ def test_grab_cap_unknown_keys_and_disk_guard(fake_stack, monkeypatch):
 # ------------------------------------------------------------------ the watch loop
 
 def _stalled_pack(f, torrent_state: str = "stalledDL", seeds: int = 0):
-    old = (NOW - timedelta(hours=5))
+    old = (NOW - timedelta(hours=30))
     f.seed_show(5, "Copper Valley", tmdb_id=500, seasons={1: 3})
     f.seed_download("pack", series_id=5, season=1, episodes=[1, 2, 3], imported=False, queued=True,
                     title="Copper.Valley.S01.1080p.OLD", resolution=1080,
                     torrent={"state": torrent_state, "num_seeds": seeds, "availability": 0, "progress": 0.0,
                              "downloaded": 0, "added_on": int(old.timestamp())})
     state = {"items": {"sonarr:pack": {"first_seen": old.isoformat(), "last_bytes": 0,
-                                       "last_progress_at": old.isoformat(), "swap_count": 0,
+                                       "last_progress_at": old.isoformat(),
                                        "recheck_tried": False}}, "actions": []}
     return state
 
@@ -291,7 +291,7 @@ def test_stalled_pack_is_swapped_for_a_season_pack(fake_stack):
     run(watch._run_pass(state, NOW))
     assert f.grabbed == [("sonarr", "Copper.Valley.S01.1080p.WEB-GOOD")]
     assert f.queue_ids("sonarr") == [] and "PACK" in f.blocklist
-    assert state["items"]["sonarr:pack"]["swap_count"] == 1
+    assert state["titles"]["sonarr:5:s1"]["swaps"] == [NOW.isoformat()]
     assert state["actions"][0]["action"] == "swapped" and state["actions"][0]["detail"].startswith("0 seeds")
 
 
@@ -305,13 +305,14 @@ def test_swap_with_nothing_better_escalates(fake_stack):
     assert any("no healthier release" in p["detail"] for p in problems)
 
 
-def test_a_dead_pack_is_swapped_for_one_with_a_single_seeder(fake_stack):
+@pytest.mark.parametrize("state_, swapped", [("error", True), ("stalledDL", False)])
+def test_only_a_broken_pack_is_swapped_for_one_with_a_single_seeder(fake_stack, state_, swapped):
     f = fake_stack
-    state = _stalled_pack(f)
+    state = _stalled_pack(f, state_)
     f.seed_release("sonarr", "Copper.Valley.S01.1080p.Thin", series_id=5, season=1, seeders=1, size=6 * GB,
                    full_season=True)
     run(watch._run_pass(state, NOW))
-    assert f.grabbed == [("sonarr", "Copper.Valley.S01.1080p.Thin")]
+    assert f.grabbed == ([("sonarr", "Copper.Valley.S01.1080p.Thin")] if swapped else [])
 
 
 def test_swap_search_failure_is_a_problem(fake_stack):

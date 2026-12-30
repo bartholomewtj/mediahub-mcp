@@ -43,7 +43,7 @@ import copy
 import itertools
 import re
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from collections.abc import Iterable
 from typing import Any
 
@@ -81,6 +81,9 @@ class FakeStack:
         self._history: list[dict] = []
         self._queue: dict[str, list[dict]] = {"sonarr": [], "radarr": []}
         self._torrents: dict[str, dict] = {}
+        self.trackers: dict[str, list[dict]] = {}   # torrent hash -> what qbit_trackers returns
+        self.connection = "connected"               # what qbit_connection returns
+        self.collections: dict[str, dict] = {}      # Plex collections: key -> {section, title, summary, items}
         self.files_back: set[str] = set()           # missingFiles hashes whose files qbit_resume finds again
         self._plex_sections = [{"key": "1", "type": "show", "title": "TV Shows"},
                                {"key": "2", "type": "movie", "title": "Movies"}]
@@ -233,7 +236,8 @@ class FakeStack:
     def seed_release(self, app: str, title: str, *, movie_id: int | None = None, episode_id: int | None = None,
                      series_id: int | None = None, season: int | None = None, seeders: int = 20,
                      leechers: int = 2, size: int = 2 * GB, resolution: int = 1080, indexer: str = "IndexerA",
-                     full_season: bool = False, rejections: Iterable[str] = ()) -> str:
+                     full_season: bool = False, rejections: Iterable[str] = (),
+                     info_hash: str | None = None, episodes: Iterable[int] = ()) -> str:
         """One result of Sonarr/Radarr's release search for a movie, an episode, or a season
         (series_id + season). Returns its guid, which grab() then accepts."""
         if movie_id:
@@ -248,8 +252,16 @@ class FakeStack:
             "indexer": indexer, "title": title, "protocol": "torrent", "seeders": seeders,
             "leechers": leechers, "size": size, "fullSeason": full_season,
             "quality": {"quality": {"name": f"WEBDL-{resolution}p", "resolution": resolution}},
-            "rejected": bool(rejections), "rejections": rejections})
+            "rejected": bool(rejections), "rejections": rejections, "infoHash": info_hash,
+            "episodeNumbers": list(episodes), "mappedEpisodeNumbers": list(episodes)})
         return guid
+
+    def seed_failed(self, download_id: str, title: str, *, series_id: int | None = None, movie_id: int | None = None,
+                    date: str | None = None) -> None:
+        """A download that failed (or was removed and blocklisted), as *arr history keeps it."""
+        self._history.append({"eventType": "downloadFailed", "downloadId": download_id.upper(), "sourceTitle": title,
+                              "seriesId": series_id, "movieId": movie_id,
+                              "date": date or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
 
     def seed_prowlarr(self, title: str, *, category: int = 5000, seeders: int = 20, leechers: int = 2,
                       size: int = 2 * GB, indexer: str = "IndexerA (Prowlarr)") -> None:
@@ -452,6 +464,11 @@ class FakeStack:
         recs = [r for r in self._history if r.get(key) == want]
         return stack.download_ids(copy.deepcopy(recs), scope=scope, episode_ids=episode_ids, pending=pending)
 
+    async def failed_downloads(self, app: str, title_id: int, days: int = 14) -> dict[str, str]:
+        key = "seriesId" if app == "sonarr" else "movieId"
+        since = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return stack.failed_hashes(copy.deepcopy([r for r in self._history if r.get(key) == title_id]), since)
+
     async def recycle_bin(self, app: str) -> str | None:
         return self.bin_path
 
@@ -608,6 +625,12 @@ class FakeStack:
             t["state"] = "checkingDL"
         return "Recheck started — qBittorrent is re-verifying the files on disk."
 
+    async def qbit_trackers(self, torrent_hash: str) -> list[dict]:
+        return copy.deepcopy(self.trackers.get(torrent_hash.lower(), []))
+
+    async def qbit_connection(self) -> str | None:
+        return self.connection
+
     async def qbit_delete(self, hashes: list[str], *, delete_files: bool) -> None:
         if not hashes:
             return
@@ -665,6 +688,29 @@ class FakeStack:
         if str(section_key) in self.plex_scans:     # only what a scan found missing is in the trash
             self._plex_items[str(section_key)] = [
                 i for i in self._plex_items.get(str(section_key), []) if i["ratingKey"] not in self.plex_missing]
+
+    async def plex_collections(self, section_key: str) -> list[dict]:
+        return [{"ratingKey": k, "title": c["title"]} for k, c in self.collections.items()
+                if c["section"] == str(section_key)]
+
+    async def plex_collection_create(self, section_key: str, item_type: int, title: str, summary: str,
+                                     keys: list[str]) -> str:
+        key = str(next(self._ids))
+        self.collections[key] = {"section": str(section_key), "title": title, "summary": summary, "items": list(keys)}
+        return key
+
+    async def plex_collection_items(self, collection_key: str) -> list[str] | None:
+        c = self.collections.get(collection_key)
+        return list(c["items"]) if c else None
+
+    async def plex_collection_add(self, collection_key: str, keys: list[str]) -> None:
+        self.collections[collection_key]["items"] += [str(k) for k in keys]
+
+    async def plex_collection_remove(self, collection_key: str, key: str) -> None:
+        self.collections[collection_key]["items"].remove(key)
+
+    async def plex_collection_delete(self, collection_key: str) -> None:
+        del self.collections[collection_key]
 
     async def plex_sessions(self) -> list[dict]:
         return copy.deepcopy(self.sessions)

@@ -51,7 +51,7 @@ class NotifyError(Exception):
 
 @dataclass(frozen=True)
 class Alert:
-    kind: str     # "stuck_download" | "slow_download" | "no_release" | "import_failed"
+    kind: str     # "stuck_download" | "slow_download" | "connection_lost" | "no_release" | "import_failed"
     title: str    # from *arr metadata, e.g. "Northern Line S01E08" — never a release name
     detail: str   # fixed wording chosen by the caller
 
@@ -60,7 +60,9 @@ _SAFE_TITLE = re.compile(r"[^\w\s:'&.,!?()\-]", re.UNICODE)
 
 SUGGEST = {
     "stuck_download": "Ask your media agent: \"look at the stuck download for {title}\".",
-    "slow_download": "Ask your media agent: \"find a faster release for {title}\", or leave it running.",
+    "slow_download": "Nothing needed: it does not hold up other downloads. For a faster copy, ask your media agent: "
+                     "\"find a faster release for {title}\".",
+    "connection_lost": "Check the internet connection, and the VPN if there is one.",
     "no_release": "Ask your media agent: \"search other names for {title}\".",
     "import_failed": "Ask your media agent: \"why did {title} fail to import?\"",
     "test": "Nothing needed; this only checks that alerts arrive.",

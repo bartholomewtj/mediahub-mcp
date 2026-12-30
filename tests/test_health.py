@@ -322,7 +322,8 @@ class Ranking(unittest.TestCase):
         self.assertEqual(len(out), 1)
         item = out[0]
         self.assertIs(item["release"], r)
-        self.assertEqual(set(item), {"release", "score", "track", "resolution", "size_gb", "full_season"})
+        self.assertEqual(set(item), {"release", "score", "track", "resolution", "size_gb", "full_season",
+                                     "seeders", "confirmed"})
         self.assertIsInstance(item["score"], float)
         self.assertAlmostEqual(item["track"], 139 / 147)
         self.assertEqual(item["resolution"], 1080)

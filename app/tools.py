@@ -31,7 +31,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import config, downloads, ids, jsonstore, notify, playback_cache, requests_store, services, stack, taste, watch
+from . import config, downloads, ids, jsonstore, leaving, notify, playback_cache, requests_store, services, stack, taste, watch
 from . import health as health_  # the module; `health` below is the MCP tool
 from . import releases as releases_  # the module; `releases` below is the MCP tool
 from .scope import WHOLE, Episodes, Scope, ScopeError, Seasons
@@ -103,13 +103,22 @@ def _mint_release(entry: dict[str, Any]) -> str:
 # status / problems / fix
 # --------------------------------------------------------------------------
 
+def _stuck(d: downloads.Download, row: dict[str, Any]) -> dict[str, Any]:
+    """Add why a download is stuck to its row; what its trackers said stays fenced."""
+    if d.why:
+        row["why_stuck"] = d.why
+        if d.trackers_said:
+            row["untrusted"]["trackers_said"] = [clean(m, 160) for m in d.trackers_said]
+    return row
+
+
 def _download_row(d: downloads.Download) -> dict[str, Any]:
     """One download as status() shows it."""
     r0, t = d.first, d.torrent
     quality = r0.get("quality") or {}
     qinfo = quality.get("quality") if isinstance(quality, dict) else None
     size, left = d.size, d.sizeleft
-    return {
+    return _stuck(d, {
         "target_id": d.target_id,
         "app": d.app,
         "untrusted": untrusted(d.release_title or "(untitled)"),
@@ -122,7 +131,7 @@ def _download_row(d: downloads.Download) -> dict[str, Any]:
             "state": t.get("state"), "connected_seeds": t.get("num_seeds"),
             "availability": t.get("availability"),
             "speed_mbps": round((t.get("dlspeed") or 0) / 1e6, 2)},
-    }
+    })
 
 
 async def status(deep: bool = False) -> dict[str, Any]:
@@ -165,6 +174,7 @@ async def problems() -> dict[str, Any]:
     data, view = await asyncio.gather(services.gather_status(), downloads.view(wsnap))
     queue = data.get("queue") or []
     by_record = {f"{(q.get('service') or '').lower()}:{q.get('id')}": q for q in queue}
+    by_target = {d.target_id: d for d in view.downloads}
     found = services.sort_problems(list(data.get("problems") or []) + view.problems)
     out = []
     for p in found + list(wsnap.get("problems") or []):
@@ -197,7 +207,7 @@ async def problems() -> dict[str, Any]:
         }
         if kind == "torrent":   # whose rule made it a problem: the watch loop's verdict, or qBittorrent's state
             row["verdict_source"] = p.get("verdict_source")
-        out.append(row)
+        out.append(_stuck(by_target[target], row) if target in by_target else row)
     return {"problems": out, "count": len(out)}
 
 
@@ -562,14 +572,17 @@ def _present(found: releases_.Found, target_id: str, source: str,
                          protocol=rel.get("protocol") or "torrent",
                          indexer=rel.get("indexer"), publish_date=rel.get("publishDate"))
         entry.update(extra or {})
+        site = int(rel.get("seeders") or 0)
         out.append({
             "release_key": _mint_release(entry),
             "score": round(item["score"], 1), "indexer_track_record": round(item["track"], 2),
-            "seeders": rel.get("seeders"), "leechers": rel.get("leechers"),
+            "seeders": item["seeders"], "seeders_confirmed": item["confirmed"], "leechers": rel.get("leechers"),
             "resolution": item["resolution"], "size_gb": item["size_gb"],
             "full_season": item["full_season"], "indexer": clean(rel.get("indexer"), 40),
             "untrusted": untrusted(rel.get("title")),
         })
+        if site != item["seeders"]:     # the trackers disagree with the site
+            out[-1]["site_seeders"] = site
         if id(rel) in found.opinions:   # only what Jev is sure about; {} means it was asked and is not sure
             out[-1]["jev"] = {k: "yes" if v else "no" for k, v in found.opinions[id(rel)].items()}
     return out
@@ -900,14 +913,14 @@ def _library_download(d: downloads.Download) -> dict[str, Any]:
     size, left = d.size, d.sizeleft
     percent = round(float(t["progress"]) * 100, 1) if t and t.get("progress") is not None else (
         round((size - left) / size * 100, 1) if size else None)
-    return {
+    return _stuck(d, {
         "target_id": d.target_id if d.has_hash else None,
         "for": clean(d.title, 120),
         "percent": percent, "eta": d.first.get("timeleft"), "size_gb": gb(size),
         "verdict": d.verdict, "verdict_source": d.verdict_source, "stalled": d.stalled,
         "swarm_state": (t or {}).get("state"), "connected_seeds": (t or {}).get("num_seeds"),
         "untrusted": untrusted(d.release_title),
-    }
+    })
 
 
 async def library(type: str | None = None) -> dict[str, Any]:
@@ -1037,8 +1050,11 @@ async def _in_progress(rating_key: str) -> bool:
         return True  # unknown → treat as in progress (never delete on doubt)
 
 
-async def cleanup_candidates(free_gb: float | None = None) -> dict[str, Any]:
+async def cleanup_scan() -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """(every cleanup candidate, best first; the titles held back and why). Each candidate also carries
+    `plex`, its library and Plex key, for the leaving-soon collection."""
     days = config.CLEANUP_MIN_DAYS
+    kept = await leaving.kept()
     cutoff = time.time() - days * 86400
     ledger = await _taste_ledger()
     playing = {str(s.get("grandparentRatingKey") or s.get("ratingKey")) for s in await stack.plex_sessions()}
@@ -1063,6 +1079,7 @@ async def cleanup_candidates(free_gb: float | None = None) -> dict[str, Any]:
         for item in await stack.plex_library(sec["key"], 2 if is_show else 1):
             g = stack.plex_guids(item)
             key = str(item["ratingKey"])
+            plex = {"section": str(sec["key"]), "key": key}
             title = clean(item.get("title"), 120)
             v = verdict_of(g.get("tmdb"))
             arr_item = (series_by.get(("tvdb", g.get("tvdb", ""))) or series_by.get(("tmdb", g.get("tmdb", ""))) if is_show
@@ -1076,6 +1093,8 @@ async def cleanup_candidates(free_gb: float | None = None) -> dict[str, Any]:
                 why_not = "another account watched it recently"
             elif v == "loved":
                 why_not = "rated loved"
+            elif key in kept:
+                why_not = "taken out of the leaving-soon collection in Plex"
             if why_not:
                 blocked.append({"title": title, "why": why_not})
                 continue
@@ -1086,7 +1105,7 @@ async def cleanup_candidates(free_gb: float | None = None) -> dict[str, Any]:
                 if size <= 0 or await _in_progress(key):
                     continue
                 cands.append({"candidate_id": ids.make("t", "radarr", arr_item["id"]),
-                              "scope": "delete_title", "type": "movie", "title": title,
+                              "scope": "delete_title", "type": "movie", "title": title, "plex": plex,
                               "size_gb": gb(size), "verdict": v,
                               "last_viewed": _date(item.get("lastViewedAt"))})
                 continue
@@ -1097,7 +1116,7 @@ async def cleanup_candidates(free_gb: float | None = None) -> dict[str, Any]:
                      and (item.get("lastViewedAt") or 0) <= cutoff)
             if whole and not await _in_progress(key):
                 cands.append({"candidate_id": ids.make("t", "sonarr", arr_item["id"]),
-                              "scope": "delete_title", "type": "tv", "title": title,
+                              "scope": "delete_title", "type": "tv", "title": title, "plex": plex,
                               "size_gb": gb(size_total), "verdict": v,
                               "last_viewed": _date(item.get("lastViewedAt"))})
                 continue
@@ -1115,11 +1134,17 @@ async def cleanup_candidates(free_gb: float | None = None) -> dict[str, Any]:
                     done.append(n)
             if done:
                 cands.append({"candidate_id": ids.make("w", "sonarr", arr_item["id"], ",".join(map(str, done))),
-                              "scope": "delete_watched_seasons", "type": "tv", "title": title,
+                              "scope": "delete_watched_seasons", "type": "tv", "title": title, "plex": plex,
                               "seasons": done, "size_gb": gb(sum(season_size.get(n, 0) for n in done)),
                               "verdict": v, "last_viewed": _date(item.get("lastViewedAt"))})
     rank = {"disliked": 0, "meh": 1, None: 2, "liked": 3}
     cands.sort(key=lambda c: (rank.get(c["verdict"], 2), -(c["size_gb"] or 0)))
+    return cands, blocked
+
+
+async def cleanup_candidates(free_gb: float | None = None) -> dict[str, Any]:
+    found, blocked = await cleanup_scan()
+    cands = [{k: v for k, v in c.items() if k != "plex"} for c in found]
     if free_gb:
         picked, total = [], 0.0
         for c in cands:
@@ -1128,11 +1153,15 @@ async def cleanup_candidates(free_gb: float | None = None) -> dict[str, Any]:
             picked.append(c)
             total += c["size_gb"] or 0
         cands = picked
-    return {"disk_free_gb": await stack.disk_free_gb(), "candidates": cands,
+    out = {"disk_free_gb": await stack.disk_free_gb(), "candidates": cands,
             "total_gb": round(sum(c["size_gb"] or 0 for c in cands), 1),
             "blocked": blocked[:20],
             "note": config.personalise("Watched on {owner}'s account — may be someone else in the house. "
                                        + _CONFIRM_NOTE[delete_any_mode()])}
+    if clash := leaving.clashes():
+        out["leaving_soon_problem"] = ("LEAVING_SOON is the name of a collection MediaHub did not make, so nothing "
+                                       "is shown in: " + ", ".join(clean(c, 60) for c in clash))
+    return out
 
 
 # How deleting works, for cleanup_candidates' note: delete() of a candidate never needs a code;

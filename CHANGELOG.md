@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.3.4 — 2026-12-30
+
+The watch loop is patient, picks replacements that are really alive, and says why a download is stuck.
+
+- Change: a stalled download is **kept, with its progress, for 24 hours** (6 if it never received anything) before
+  the loop looks for another copy. It used to give up after 10 to 40 minutes and lose what was downloaded.
+- Fix: the limit of 2 swaps was counted per torrent, so every replacement started again at 0. It is now
+  **2 a week per title**, and so is the alert: one a week, for a stall only after 3 days.
+- Change: a stalled download is only given up for a release with **at least 5 seeders**.
+- Fix: **slow downloads held up the queue.** `setup wire` now has qBittorrent leave downloads under 50 KiB/s out of
+  its limit, and allow 15 active torrents. Run it once after updating.
+- Fix: time spent queued counted as a stall.
+- Fix: a stalled **season pack** could be swapped for a single episode, and the rest of the season was dropped.
+  A pack is now only replaced by a release with every episode it is for. When there are only parts, the pack
+  stays and the problem says so.
+- Fix: a dead torrent could be replaced by **the same torrent** listed under another name. It is now recognised
+  by its hash, and so is one that failed for the same title in the last 14 days.
+- Feature: seeder counts are **checked with the torrents' own trackers** before a release is chosen
+  (`TRACKER_CHECK`). The question leaves from MediaHub's own address, so it is off by default with a VPN and in
+  core mode.
+- Feature: `status`, `library` and `problems` say **why** a stuck download is stuck, and what its trackers said.
+- Feature: when all downloads stop together, the **connection** is reported once, and nothing is swapped.
+- Feature: `LEAVING_SOON` names a **Plex collection** that shows the household the cleanup candidates. Taking a
+  title out of it keeps that title. Off by default.
+
 ## 0.3.3 — 2026-12-24
 
 **Update if you delete titles with MediaHub.** 0.3.2 and earlier could delete after a "no", and could call a

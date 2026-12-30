@@ -31,10 +31,10 @@ if (-not (Test-Path $venvPy)) {
   Write-Host "Creating .venv..."
   python -m venv .venv
 }
-& $venvPy -c "import pytest, pytest_asyncio, yaml, typesafe, mcp" 2>$null
+& $venvPy -c "import pytest, pytest_asyncio, xdist, yaml, typesafe, mcp" 2>$null
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $venvRuff)) {
   Write-Host "Installing Windows test & lint deps into .venv..."
-  & $venvPy -m pip install -q -r requirements.txt pytest pytest-asyncio pyyaml ruff
+  & $venvPy -m pip install -q -r requirements.txt pytest pytest-asyncio pytest-xdist pyyaml ruff
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
@@ -68,7 +68,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # 3. Windows pytest
 Write-Host "`n=== [2/5] pytest (Windows) ==="
-$winOut = & $venvPy -m pytest -q
+$winOut = & $venvPy -m pytest -q -n 6 --dist worksteal
 $winRc = $LASTEXITCODE
 $winOut | Write-Host
 if ($winRc -ne 0) { exit $winRc }
@@ -101,7 +101,7 @@ git clone --quiet /repo.bundle /tmp/repo
 cd /tmp/repo
 git checkout --quiet "$TARGET_SHA"
 ruff check .
-python -m pytest -q
+python -m pytest -q -n 4 --dist worksteal
 find . -name '*.sh' -not -path './.git/*' -print0 | xargs -0 -n1 bash -n
 echo "LINUX_OK"
 '@ -replace "`r`n", "`n"
